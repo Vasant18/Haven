@@ -58,3 +58,83 @@ type Failure struct {
 	Task  string `json:"task"`
 	Error string `json:"error"`
 }
+
+// Verdict is a ledger.KindVerdict record: the analyzer's judgement of a snapshot
+// against the one before it, with what it measured as the record's evidence, named
+// MeasurementsEvidence.
+type Verdict struct {
+	Snapshot chunk.Hash `json:"snapshot"`
+	// Previous is the snapshot it was compared with; zero for the first.
+	Previous chunk.Hash `json:"previous,omitzero"`
+	// At is when the catalog committed the snapshot.
+	At time.Time `json:"at"`
+	// Rules names the version of the rules that judged it.
+	Rules   string `json:"rules"`
+	Score   int    `json:"score"`
+	Verdict string `json:"verdict"`
+	// Learning is a snapshot judged while the asset's baseline was still being
+	// learned: only the rules that need no baseline can call it infected.
+	Learning bool `json:"learning,omitempty"`
+	// Teaches says whether the snapshot's numbers go into the baseline.
+	Teaches  bool      `json:"teaches"`
+	Findings []Finding `json:"findings,omitempty"`
+	Stats    Stats     `json:"stats"`
+	// Note says anything else worth saying: "the first snapshot", "sampled 1000 of
+	// 4512 changed files".
+	Note string `json:"note,omitempty"`
+}
+
+// The verdicts.
+const (
+	Clean    = "clean"
+	Suspect  = "suspect"
+	Infected = "infected"
+)
+
+// MeasurementsEvidence is the name a verdict's measurements are kept under.
+const MeasurementsEvidence = "measurements.json"
+
+// Finding is one rule that fired: what it saw, against which line.
+type Finding struct {
+	Rule   string  `json:"rule"`
+	Points int     `json:"points"`
+	Count  int     `json:"count"`
+	Line   float64 `json:"line,omitempty"` // the count at which it calls a snapshot infected
+	Says   string  `json:"says"`
+	// Files are some of the files it saw, up to MaxFindingFiles.
+	Files []string `json:"files,omitempty"`
+}
+
+// MaxFindingFiles is how many files a finding names.
+const MaxFindingFiles = 20
+
+// Stats are a snapshot's numbers, against the one before: what the baseline is
+// learned from, and what the rules look at. Counts of what was measured are
+// scaled up when only a sample of the changed files was measured.
+type Stats struct {
+	Files        int   `json:"files"`
+	Changed      int   `json:"changed"`
+	Added        int   `json:"added"`
+	Modified     int   `json:"modified"`
+	Deleted      int   `json:"deleted"`
+	Moved        int   `json:"moved"`
+	BytesChanged int64 `json:"bytes_changed"`
+	// Measured is how many changed files had their contents measured.
+	Measured int `json:"measured"`
+	// BecameRandom: modified files whose contents are random and were not.
+	BecameRandom int `json:"became_random"`
+	// RenamedRandom: files deleted and added again under a new or extra extension,
+	// random where they were not.
+	RenamedRandom int `json:"renamed_random"`
+	// NewRandom: added files that are random, in directories that lost files.
+	NewRandom int `json:"new_random"`
+	// Zeroed: files emptied or filled with zeros.
+	Zeroed int `json:"zeroed"`
+	// Partial: large files with part of their chunks kept and the changed part
+	// random where it was not.
+	Partial int `json:"partial"`
+	// Notes: copies of a ransom note.
+	Notes int `json:"notes"`
+	// Canaries: canaries changed, moved or gone.
+	Canaries int `json:"canaries"`
+}
