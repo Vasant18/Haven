@@ -1,18 +1,25 @@
 @startuml snapshot-flow
-title A snapshot becomes a verdict
+title A snapshot becomes a record, then a verdict
 skinparam shadowing false
 skinparam defaultFontName Helvetica
-participant "Scheduler" as S
 participant "haven-agent" as A
+participant "Control plane" as C
 participant "ARK" as K
 participant "Analyzer" as N
 participant "Ledger" as L
 
-S -> A : take a snapshot of <asset>
+A -> C : GET work (long poll, the agent's token)
+C --> A : task: the asset, canaries to plant
 activate A
+A -> A : plant canaries, walk, stat cache
 A -> K : upload chunks, commit backup (manifest)
-A -> N : report (entropy, renames, canaries) -- a hint
+A -> C : done: snapshot id + report (a hint)
 deactivate A
+C -> K : is it in the asset's set? (the catalog decides)
+C -> L : snapshot, report (+ the whole report as evidence)
+C -> K : read the manifest: where are the canaries?
+C -> L : canaries
+C -> N : analyze the new snapshot
 N -> K : read manifest n and n-1
 N -> N : diff: added, modified, deleted, renamed
 N -> K : read a sample of the changed chunks

@@ -90,9 +90,9 @@ the protected host does not have.
 | What | Where |
 |---|---|
 | Snapshots (manifests and chunks) | ARK, set `haven/<asset>` |
-| The ledger | ARK, set `haven/<asset>/ledger`, locked |
+| The ledger | ARK: records first in `haven/<asset>/ledger/tail` (locked a day), then in segments in `haven/<asset>/ledger` (locked long) |
 | Evidence kept for an incident (the samples the analyzer measured, the reports) | ARK, as part of the ledger's records |
-| Schedules, asset config, the approval credential's hash | The control plane's directory, in plain files |
+| Asset config, hosts' token hashes, the canary secret, the approval credential's hash | The control plane's directory, in plain files |
 | Caches | Anywhere; every one can be rebuilt |
 
 An asset is a directory on a host (a database comes later, as a dump the agent
@@ -253,9 +253,9 @@ report has the skeleton and no story.
 ## Stack
 
 Go 1.27, the standard library, ARK (the client, the catalog, manifests) and
-Rewind's randomness test. No database, no front-end build, no model in the decision
-path. The investigator is an MCP client's business: Haven serves tools and does
-not depend on WAYNE.
+Rewind's randomness test, ported so that ARK is the one dependency. No database,
+no front-end build, no model in the decision path. The investigator is an MCP
+client's business: Haven serves tools and does not depend on WAYNE.
 
 ## Parts, and when each is done
 
