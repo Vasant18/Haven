@@ -239,3 +239,21 @@ func (l *Ledger) Verify(ctx context.Context) (Verified, error) {
 	}
 	return v, nil
 }
+
+// Compacter is a backend that keeps records in a short-lived form first and writes
+// them in a lasting one from time to time, as ARK does.
+type Compacter interface {
+	Compact(ctx context.Context) error
+}
+
+// Compact asks the backend to write what it holds in its lasting form now, if it
+// has one.
+func (l *Ledger) Compact(ctx context.Context) error {
+	c, ok := l.b.(Compacter)
+	if !ok {
+		return nil
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return c.Compact(ctx)
+}

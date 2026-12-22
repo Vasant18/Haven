@@ -34,6 +34,8 @@ const (
 	KindSnapshot Kind = "snapshot"
 	// KindReport: an agent's report on a snapshot. A hint, not a witness.
 	KindReport Kind = "report"
+	// KindCanary: canaries were found planted in a snapshot.
+	KindCanary Kind = "canary"
 	// KindVerdict: the analyzer's score of a snapshot, with its evidence.
 	KindVerdict Kind = "verdict"
 	// KindIncident: an incident was opened, changed or closed.
@@ -50,7 +52,7 @@ const (
 	KindNote Kind = "note"
 )
 
-var kinds = []Kind{KindAsset, KindSnapshot, KindReport, KindVerdict, KindIncident, KindIsolation, KindPlan, KindApproval, KindRecovery, KindNote}
+var kinds = []Kind{KindAsset, KindSnapshot, KindReport, KindCanary, KindVerdict, KindIncident, KindIsolation, KindPlan, KindApproval, KindRecovery, KindNote}
 
 // Known reports whether k is a kind of record the ledger takes.
 func (k Kind) Known() bool { return slices.Contains(kinds, k) }

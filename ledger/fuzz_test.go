@@ -45,16 +45,18 @@ func FuzzParseManifest(f *testing.F) {
 		if err != nil {
 			return
 		}
-		s, line, err := parseManifest(m)
+		recs, err := parseManifest(m)
 		if err != nil {
 			return
 		}
-		if s.Seq < 1 || line.IsZero() {
-			t.Fatalf("a record %d in chunk %s", s.Seq, line)
-		}
-		for name := range s.Evidence {
-			if checkEvidenceName(name) != nil {
-				t.Fatalf("evidence named %q", name)
+		for i, r := range recs {
+			if r.seq < 1 || r.line.IsZero() || i > 0 && r.seq != recs[i-1].seq+1 {
+				t.Fatalf("record %d in chunk %s, after %v", r.seq, r.line, recs[:i])
+			}
+			for name := range r.evidence {
+				if checkEvidenceName(name) != nil {
+					t.Fatalf("evidence named %q", name)
+				}
 			}
 		}
 	})

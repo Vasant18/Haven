@@ -49,12 +49,13 @@ Names (of assets, hosts and pieces of evidence) are 1 to 64 characters of `a-z`,
 `0-9`, `.`, `-`, `_`, starting with a letter or digit, with no `..`. A name ends up
 in ARK set names and paths, so it can never hold a slash.
 
-**In ARK**, an asset has two sets:
+**In ARK**, an asset has three sets:
 
 | Set | Holds | Policy |
 |---|---|---|
 | `haven/<name>` | the snapshots | `lock` and the `keep_*` rules |
-| `haven/<name>/ledger` | the ledger | `ledger_lock`, and nothing is ever let go |
+| `haven/<name>/ledger` | the ledger, in segments | `ledger_lock`, and nothing is ever let go |
+| `haven/<name>/ledger/tail` | the ledger's newest records, until a segment holds them | a day |
 
 **The registry** is the control plane's list of assets: one JSON file per asset in a
 directory, each written to a temporary file and renamed into place, so a crash leaves
@@ -79,7 +80,7 @@ One ledger per asset. A record is one line of JSON:
   vouches for everything before it.
 - `at` is in UTC and never earlier than the record before. A clock that went back
   is clamped, not trusted.
-- `kind` is one of `asset`, `snapshot`, `report`, `verdict`, `incident`,
+- `kind` is one of `asset`, `snapshot`, `report`, `canary`, `verdict`, `incident`,
   `isolation`, `plan`, `approval`, `recovery`, `note`. The body is a JSON object
   whose shape belongs to the part that writes that kind.
 - `evidence` names, by hash and size, the blobs kept with the record: the samples
@@ -95,26 +96,38 @@ in a way that hashes differently.
 
 ### Kept in ARK
 
-Each record is a backup in the set `haven/<asset>/ledger`. Its manifest lists:
+A record is committed the moment it is appended, as a backup of its own in the
+**tail**, the set `haven/<asset>/ledger/tail`, locked for a day. Every 64 records,
+or within an hour of the oldest, the records not yet in one are written together as
+a **segment**: one backup of `haven/<asset>/ledger`, locked for the ledger's lock.
+A segment lists the same chunks as the tail's backups, so nothing is uploaded
+twice. Tail backups a segment covers are forgotten once their day is up. ARK's
+catalog holds at most 30,000 backups for everything, and one locked backup per
+record would fill it; this way a ledger takes about a day of records and a few
+segments a year.
+
+Every backup's manifest lists:
 
 ```
-r/000000000003            the record's line (one chunk, named by the record's hash)
+r/000000000003            a record's line (one chunk, named by the record's hash)
 e/000000000003/sample.bin each piece of its evidence
 ```
 
-The catalog shows the record's number as the backup's file count. That gives a
+A tail backup holds one record, a segment a run of records with no gap. The
+catalog shows the last record's number as the backup's file count. That gives a
 second writer a way to see it is behind: before it commits record *n*, a writer
-looks for a backup numbered *n* or more and stops with `ErrConflict` if there is
-one. This is a look, not a lock. ARK has no lock to give, and two writers that look
-at the same moment can both commit record *n*. That is a **fork**, and every reader
-refuses it from then on.
+looks in both sets for a backup numbered *n* or more and stops with `ErrConflict`
+if there is one. This is a look, not a lock. ARK has no lock to give, and two
+writers that look at the same moment can both commit record *n*. That is a
+**fork**, and every reader refuses it from then on.
 
-Opening a ledger reads the set's manifests and nothing else. No local state is
+Opening a ledger reads the two sets' manifests and nothing else. No local state is
 needed, so the control plane can be lost and rebuilt. It checks:
 
-- every backup is one record and its own evidence. A backup of anything else in the
-  set, two records in one backup, evidence filed under another record, or a path in
-  another spelling is refused;
+- every backup is records and their own evidence: one record in the tail, a run
+  with no gap in a segment, numbered in the catalog by its last record. A backup of
+  anything else in the sets, evidence filed under a record the backup does not hold,
+  or a path in another spelling is refused;
 - one line per place: the same line kept twice (a retried commit) is fine, two
   different lines are a fork;
 - no gaps, and each record names the hash of the one before;
@@ -124,10 +137,15 @@ needed, so the control plane can be lost and rebuilt. It checks:
 Evidence is read lazily: `Evidence(seq, name)` fetches one piece and checks it
 against the record's hash and size. `Verify` fetches all of it.
 
-**Locks.** The ledger's set gets a compliance lock (`ledger_lock`). Opening never
-shortens a lock: ARK refuses that anyway, and Haven asks only for a longer one. A
-locked record cannot be forgotten, and neither can the chunks it lists. Ledger
-records are never let go after their lock: the set has no keep rules.
+**Locks.** Segments get a compliance lock (`ledger_lock`), the tail a day's. Opening
+never shortens a lock: ARK refuses that anyway, and Haven asks only for a longer
+one. A locked record cannot be forgotten, and neither can the chunks it lists.
+Segments are never let go after their lock: the set has no keep rules. A tail
+record forgotten before a segment held it (only someone with the cluster token can
+do that once its day is up) leaves a gap, and the ledger refuses to open.
+
+A ledger opened to be read (`ReadOnly`, as `haven-server ledger` does) sets no
+policy and refuses appends.
 
 ### What it does not stop
 
@@ -150,8 +168,9 @@ records are never let go after their lock: the set has no keep rules.
 - The same against an ARK cluster in the test process (`internal/arktest`): a
   ledger written by one process is reopened by another from the catalog alone, with
   a storage node down; records are locked and cannot be forgotten; a race between two
-  writers leaves a fork that is refused; foreign backups in the set are refused, each
-  with its own reason.
+  writers leaves a fork that is refused; foreign backups in the sets are refused,
+  each with its own reason; segments take over from the tail, by count and by age,
+  and read the same alone; a tail record forgotten too soon stops the ledger.
 - `asset`: defaults, every check, exclusions, durations, the registry across a
   restart, cycles, recovery order, and files that are wrong.
 - Fuzzers on the line parser (whatever parses encodes back to the same bytes) and on
