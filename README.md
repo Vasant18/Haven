@@ -13,9 +13,25 @@ Haven takes snapshots of a host into ARK, reads them back from ARK (never from t
 - [docs/ledger.md](docs/ledger.md): the ledger and the asset model.
 - [docs/snapshots.md](docs/snapshots.md): the agent, the sensor's report, canaries, and the schedule.
 - [docs/analyzer.md](docs/analyzer.md): how a snapshot is judged, the rules and their baselines.
+- [docs/evaluation.md](docs/evaluation.md): every attack and every noise on four workloads, and what was caught when.
 - [RUNNING.md](RUNNING.md): tests, scripts and the ports they use.
 - [docs/diagrams](docs/diagrams): PlantUML sources and renders (components, snapshot flow, incident states, ledger model, recovery flow) and the two Excalidraw diagrams above.
 - [tools](tools): the scripts that render the diagrams through the PlantUML and Excalidraw MCP servers (`python3 tools/plantuml.py`, `python3 tools/excalidraw.py`; needs `npx`).
+
+## Numbers
+
+From `haven-sim -seeds 3` ([docs/evaluation.md](docs/evaluation.md)): four workloads
+(office, developer, photo library, server), twelve attacks, five kinds of honest
+work that looks like an attack, three seeds each, every snapshot judged.
+
+- Every attack caught, on every workload and seed: 144 of 144 runs.
+- The ten attacks that work at speed: infected at the first snapshot after they
+  began.
+- Two files an hour, stepping round the canaries: infected at the sixth hour.
+  One file an hour, below every line: infected at the nineteenth to twenty-first,
+  with 5 to 13 % of the files encrypted by then.
+- No honest work called an attack: 60 runs of noise, none infected; 648 snapshots
+  of the workloads left alone, every one clean.
 
 ## Building and testing
 

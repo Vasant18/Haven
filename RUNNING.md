@@ -23,9 +23,16 @@ ends, pass or fail.
 ## Tests
 
 ```
-go test ./...          # about half a minute
-go test -race ./...    # about a minute and a half; before committing
+go test ./...          # about a minute: the evaluation's matrix is most of it
+go test -short ./...   # without the matrix
+go test -race -short ./...    # about a minute and a half; before committing
 go test ./ledger -run '^$' -fuzz FuzzParse -fuzztime 30s
+```
+
+## The evaluation
+
+```
+haven-sim -seeds 3     # every workload, attack and noise: about a minute and a half, no ports
 ```
 
 ## Scripts

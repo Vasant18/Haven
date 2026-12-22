@@ -243,9 +243,9 @@ report has the skeleton and no story.
   a source tree, logs growing, photos and archives that are random by nature,
   a build that rewrites thousands of files) and attacks it: encrypt in place,
   encrypt and rename, delete and write, wipe, partial, slow burn over days, an
-  attacker who waits and finishes late, one who clears canaries, one who sets
-  timestamps back. Each with and without noise (a legitimate bulk re-compress, a
-  backup tool, a big merge).
+  attacker who waits and finishes late, one who steps round the canaries, one who
+  trickles a file an hour. Each with and without noise (a legitimate bulk
+  re-compress, a backup tool, a big merge).
 - **An evaluation** that runs the simulator against the analyzer and reports, per
   attack: detected at which snapshot, how many files were damaged before
   detection, whether the clean point was right, and how many honest files the
