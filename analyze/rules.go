@@ -27,12 +27,16 @@ var rules = []rule{
 		"%d files rewritten with contents that are random and were not"},
 	{"encrypt-and-rename", func(s entry.Stats) int { return s.RenamedRandom }, 2, 4,
 		"%d files replaced by a copy under a new or extra extension, random where they were not"},
-	{"delete-and-write", func(s entry.Stats) int { return min(s.Deleted, s.NewRandom) }, 10, 25,
+	{"delete-and-write", func(s entry.Stats) int { return min(s.Unreplaced, s.NewRandom) }, 10, 25,
 		"%d files deleted and as many random files written in the same directories"},
 	{"wipe", func(s entry.Stats) int { return s.Zeroed }, 3, 10,
 		"%d files emptied or filled with zeros"},
 	{"partial", func(s entry.Stats) int { return s.Partial }, 2, 4,
 		"%d large files with part of their contents turned random and the rest kept"},
+	// Encrypting what was random already (photos, archives) looks like nothing new
+	// file by file; all of them rewritten at once does not.
+	{"rewrite-random", func(s entry.Stats) int { return s.RewroteRandom }, 20, 50,
+		"%d files that were random rewritten at once with other random contents"},
 }
 
 // factors are how far past its usual count a rule's suspect and infected lines are,
@@ -179,14 +183,16 @@ func judge(v *entry.Verdict, in Input, a *analysis) {
 	add(entry.Finding{Rule: "burn", Points: points(day, burnS, burnI), Count: day, Line: burnI,
 		Says: fmt.Sprintf("%d files turned random, emptied or partly encrypted in the last day", day)}, false)
 
-	// Far more changed than ever before: worth a look, never an attack by itself.
-	massLine := math.Max(200, 5*usual(func(st entry.Stats) int { return st.Changed }))
+	// Far more rewritten or deleted than ever before: worth a look, never an attack
+	// by itself. Files added destroy nothing, and do not count.
+	destroyed := func(st entry.Stats) int { return st.Modified + st.Deleted }
+	massLine := math.Max(200, 5*usual(destroyed))
 	if learning {
 		massLine = 200
 	}
-	if float64(s.Changed) >= massLine {
-		add(entry.Finding{Rule: "mass-change", Points: 40, Count: s.Changed, Line: massLine,
-			Says: fmt.Sprintf("%d files changed, far more than usual", s.Changed)}, false)
+	if n := destroyed(s); float64(n) >= massLine {
+		add(entry.Finding{Rule: "mass-change", Points: 40, Count: n, Line: massLine,
+			Says: fmt.Sprintf("%d files rewritten or deleted, far more than usual", n)}, false)
 	}
 
 	if learning {

@@ -164,7 +164,6 @@ func (a *analysis) run(ctx context.Context) error {
 	a.examples = map[string][]string{}
 	changes := diff(a.in.Prev.Manifest, a.in.Cur.Manifest)
 	var deleted []string
-	lostFiles := map[string]bool{}
 	for _, c := range changes {
 		switch c.kind {
 		case "added":
@@ -176,7 +175,6 @@ func (a *analysis) run(ctx context.Context) error {
 		case "deleted":
 			a.stats.Deleted++
 			deleted = append(deleted, c.path)
-			lostFiles[path.Dir(c.path)] = true
 		case "moved":
 			a.stats.Moved++
 		}
@@ -197,6 +195,14 @@ func (a *analysis) run(ctx context.Context) error {
 		}
 	}
 	before := files(a.in.Prev.Manifest)
+	// Directories that lost files nothing replaced.
+	lostFiles := map[string]bool{}
+	for _, d := range deleted {
+		if !used[d] {
+			a.stats.Unreplaced++
+			lostFiles[path.Dir(d)] = true
+		}
+	}
 
 	var todo []change
 	for _, c := range changes {
@@ -246,7 +252,7 @@ func (a *analysis) run(ctx context.Context) error {
 	if err := errors.Join(errs...); err != nil {
 		return err
 	}
-	var became, renamed, newRandom, zeroed, partial int
+	var became, rewrote, renamed, newRandom, zeroed, partial int
 	for i, m := range results {
 		if !done[i] {
 			a.unmeasured++
@@ -264,6 +270,9 @@ func (a *analysis) run(ctx context.Context) error {
 		case m.Kind == "modified" && m.Random && !m.WasRandom:
 			became++
 			a.example("encrypt-in-place", m.Path)
+		case m.Kind == "modified" && m.Random && m.WasRandom:
+			rewrote++
+			a.example("rewrite-random", m.Path)
 		case m.Kind == "added" && m.From != "" && m.Random && !m.WasRandom:
 			renamed++
 			a.example("encrypt-and-rename", m.Path)
@@ -274,6 +283,7 @@ func (a *analysis) run(ctx context.Context) error {
 	}
 	up := func(n int) int { return int(math.Round(float64(n) * scale)) }
 	a.stats.BecameRandom, a.stats.RenamedRandom, a.stats.NewRandom = up(became), up(renamed), up(newRandom)
+	a.stats.RewroteRandom = up(rewrote)
 	a.stats.Zeroed += up(zeroed)
 	a.stats.Partial = up(partial)
 	a.stats.Measured = len(a.measured)

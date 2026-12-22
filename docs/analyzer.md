@@ -53,15 +53,20 @@ the verdict can be read, challenged and replayed.
 |---|---|
 | became random | modified, its changed part random now and not before |
 | renamed random | deleted, and added again under an extra or swapped extension (`q1.xlsx` → `q1.xlsx.locked`, `q1.crypt`), random where it was not |
-| new random | added, random, in a directory that lost files in the same snapshot |
+| rewrote random | modified, random before and after, with other contents: a photo saved again, or a photo encrypted |
+| unreplaced | deleted, and not replaced: not moved, and not added again under a new or extra extension |
+| new random | added, random, in a directory that lost files nothing replaced |
 | zeroed | modified to nothing, or to zeros where it was not |
 | partial | a file of several chunks, some kept and the changed part random where it was not: encryption of only the start, or of every so many blocks |
 | notes | the same small file added in three or more directories, whose text names a way to pay or reach the attacker (bitcoin, monero, `.onion`, tor browser, ransom, decrypt) and enough else (encrypted, your files, private key, payment, unique id…) |
 | canaries | a canary, where it was planted, changed, moved or gone |
 
 A file that was random and still is (a photo saved again, an archive replaced)
-counts for nothing. Neither does a text turned into another text, a file moved, or
-a random file downloaded where nothing was deleted.
+counts only towards rewrite-random, whose lines are high: a few re-saved photos are
+nothing, a whole library rewritten at once is how encrypting photos looks, since
+each photo was random before. A text turned into another text, a file moved, a file
+replaced by its compressed copy, and a random file downloaded where nothing was lost
+count for nothing.
 
 ## The rules
 
@@ -72,11 +77,12 @@ a random file downloaded where nothing was deleted.
 | report | the agent's report against ARK | a mismatch (30 points) | never alone |
 | encrypt-in-place | became random | 2 | 5 |
 | encrypt-and-rename | renamed random | 2 | 4 |
-| delete-and-write | the fewer of deleted and new random | 10 | 25 |
+| delete-and-write | the fewer of unreplaced and new random | 10 | 25 |
 | wipe | zeroed | 3 | 10 |
 | partial | partial | 2 | 4 |
+| rewrite-random | rewrote random | 20 | 50 |
 | burn | became random, renamed random, partial and zeroed, over the last day | 10 | 20 |
-| mass-change | everything that changed | 200 (40 points) | never alone |
+| mass-change | files rewritten or deleted (files added destroy nothing) | 200 (40 points) | never alone |
 
 The lines in the table are **floors**. Once an asset has a baseline, a rule's lines
 are its usual count times a factor, never below the floor:
@@ -95,7 +101,7 @@ to one.
 
 The burn's lines are set by what usually turns random in a day: 2 × that + 5, and
 4 × that + 10, never below 10 and 20. Mass change is set by the most that ever
-changed, times 5, never below 200, and is only ever worth a look.
+rewritten or deleted, times 5, never below 200, and is only ever worth a look.
 
 ## The baseline
 
@@ -194,7 +200,10 @@ attacker's), and the canaries touched.
   teaches the baseline.
 - Five rounds of three files: every round suspect or worse, never teaching, the
   line never moving; infected by the burn by the end.
-- A mass change of 400 files: suspect.
+- A mass change of 400 files rewritten: suspect; 400 files added: clean.
+- 80 photos rewritten at once with other random contents: infected; 15: clean.
+- Photos replaced by compressed copies, with new photos beside them: no
+  delete-and-write.
 - A report that does not match ARK: suspect; one on another pair of snapshots: not
   compared.
 - A build server's own hundred-file rewrite: clean there, infected on a laptop.

@@ -529,7 +529,8 @@ func TestASlowBurnIsCaughtOverADay(t *testing.T) {
 	t.Fatalf("one file an hour for a day was never called infected: %v", verdicts)
 }
 
-// Far more changed than ever: worth a look, never an attack on its own.
+// Far more rewritten than ever: worth a look, never an attack on its own. Many
+// files added is not.
 func TestAMassChangeIsSuspect(t *testing.T) {
 	f := base()
 	for i := range 400 {
@@ -543,6 +544,11 @@ func TestAMassChangeIsSuspect(t *testing.T) {
 	}
 	v, _ := w.snap()
 	want(t, v, entry.Suspect, "mass-change")
+	for i := range 400 {
+		w.files[fmt.Sprintf("added/n%03d.txt", i)] = text(uint64(7000+i), 500)
+	}
+	v, _ = w.snap()
+	want(t, v, entry.Clean, "")
 }
 
 // The agent's report is a hint: when it does not match ARK, that is a finding.

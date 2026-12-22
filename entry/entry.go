@@ -123,10 +123,16 @@ type Stats struct {
 	Measured int `json:"measured"`
 	// BecameRandom: modified files whose contents are random and were not.
 	BecameRandom int `json:"became_random"`
+	// RewroteRandom: modified files random before and after, with other contents.
+	RewroteRandom int `json:"rewrote_random"`
 	// RenamedRandom: files deleted and added again under a new or extra extension,
 	// random where they were not.
 	RenamedRandom int `json:"renamed_random"`
-	// NewRandom: added files that are random, in directories that lost files.
+	// Unreplaced: deleted files that nothing added took the place of, by moving or
+	// under a new or extra extension.
+	Unreplaced int `json:"unreplaced"`
+	// NewRandom: added files that are random, in directories that lost files
+	// nothing replaced.
 	NewRandom int `json:"new_random"`
 	// Zeroed: files emptied or filled with zeros.
 	Zeroed int `json:"zeroed"`
