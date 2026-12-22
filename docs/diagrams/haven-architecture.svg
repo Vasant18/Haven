@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1640" height="1240" viewBox="0 0 1640 1240">
+<rect width="1640" height="1240" fill="#1e1e1e"/>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs>
+<rect x="40" y="130" width="350" height="700" rx="14" fill="#e8a23d" fill-opacity="0.08" stroke="#e8a23d" stroke-width="1"/>
+<rect x="560" y="130" width="440" height="880" rx="14" fill="#4aa3df" fill-opacity="0.08" stroke="#4aa3df" stroke-width="1"/>
+<rect x="1190" y="130" width="410" height="700" rx="14" fill="#5fbf8f" fill-opacity="0.08" stroke="#5fbf8f" stroke-width="1"/>
+<rect x="70" y="190" width="290" height="120" rx="14" fill="#262626" stroke="#e8a23d" stroke-width="2"/>
+<rect x="70" y="350" width="290" height="120" rx="14" fill="#262626" stroke="#e8a23d" stroke-width="2"/>
+<rect x="70" y="670" width="290" height="120" rx="14" fill="#262626" stroke="#e8a23d" stroke-width="2"/>
+<rect x="590" y="190" width="380" height="120" rx="14" fill="#262626" stroke="#4aa3df" stroke-width="2"/>
+<rect x="590" y="350" width="380" height="120" rx="14" fill="#262626" stroke="#4aa3df" stroke-width="2"/>
+<rect x="590" y="510" width="380" height="120" rx="14" fill="#262626" stroke="#4aa3df" stroke-width="2"/>
+<rect x="590" y="670" width="380" height="120" rx="14" fill="#262626" stroke="#4aa3df" stroke-width="2"/>
+<rect x="590" y="850" width="380" height="120" rx="14" fill="#262626" stroke="#4aa3df" stroke-width="2"/>
+<rect x="1220" y="190" width="350" height="600" rx="14" fill="#262626" stroke="#5fbf8f" stroke-width="2"/>
+<rect x="520" y="1060" width="230" height="120" rx="14" fill="#262626" stroke="#b48ad8" stroke-width="2"/>
+<rect x="800" y="1060" width="230" height="120" rx="14" fill="#262626" stroke="#b48ad8" stroke-width="2"/>
+<text x="56" y="154.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#e8a23d">PROTECTED HOST</text>
+<text x="576" y="154.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#4aa3df">HAVEN CONTROL PLANE</text>
+<text x="1206" y="154.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#5fbf8f">ARK</text>
+<text x="86" y="222.0" font-family="Helvetica, Arial, sans-serif" font-size="20" fill="#f2f2f2">Snapshotter</text>
+<text x="86" y="250.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">Walks the directory, chunks it,</text>
+<text x="86" y="271.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">uploads to ARK and commits the</text>
+<text x="86" y="292.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">backup in haven/&lt;asset&gt;</text>
+<text x="86" y="382.0" font-family="Helvetica, Arial, sans-serif" font-size="20" fill="#f2f2f2">Sensor</text>
+<text x="86" y="410.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">Sums up what changed while it</text>
+<text x="86" y="431.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">uploads: entropy, renames,</text>
+<text x="86" y="452.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">canaries. A hint, not a witness</text>
+<text x="86" y="702.0" font-family="Helvetica, Arial, sans-serif" font-size="20" fill="#f2f2f2">Target directory</text>
+<text x="86" y="730.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">Where a recovery lands:</text>
+<text x="86" y="751.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">a clean room first, then an</text>
+<text x="86" y="772.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">atomic cutover</text>
+<text x="606" y="222.0" font-family="Helvetica, Arial, sans-serif" font-size="20" fill="#f2f2f2">Scheduler</text>
+<text x="606" y="250.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">A schedule for each asset;</text>
+<text x="606" y="271.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">starts analysis the moment</text>
+<text x="606" y="292.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">a snapshot is committed</text>
+<text x="606" y="382.0" font-family="Helvetica, Arial, sans-serif" font-size="20" fill="#f2f2f2">Analyzer</text>
+<text x="606" y="410.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">The authority: reads ARK, not the host,</text>
+<text x="606" y="431.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">diffs the manifests, measures the</text>
+<text x="606" y="452.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">changed chunks, applies rules</text>
+<text x="606" y="542.0" font-family="Helvetica, Arial, sans-serif" font-size="20" fill="#f2f2f2">Ledger</text>
+<text x="606" y="570.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">Hash chain of every verdict, incident</text>
+<text x="606" y="591.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">and approval, kept in ARK in a</text>
+<text x="606" y="612.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">locked set</text>
+<text x="606" y="702.0" font-family="Helvetica, Arial, sans-serif" font-size="20" fill="#f2f2f2">Recovery orchestrator</text>
+<text x="606" y="730.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">Clean point, hybrid plan, approval,</text>
+<text x="606" y="751.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">clean room, verification,</text>
+<text x="606" y="772.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">cutover</text>
+<text x="606" y="882.0" font-family="Helvetica, Arial, sans-serif" font-size="20" fill="#f2f2f2">Interfaces</text>
+<text x="606" y="910.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">API, CLI, web page</text>
+<text x="606" y="931.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">and a read-only MCP server</text>
+<text x="606" y="952.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">for the investigator</text>
+<text x="1236" y="222.0" font-family="Helvetica, Arial, sans-serif" font-size="20" fill="#f2f2f2">ARK</text>
+<text x="1236" y="250.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">Every chunk on three nodes,</text>
+<text x="1236" y="271.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">repaired, checked on every read</text>
+<text x="1236" y="292.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6"></text>
+<text x="1236" y="313.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">Catalog kept by Raft</text>
+<text x="1236" y="334.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">Compliance locks that only grow</text>
+<text x="1236" y="355.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6"></text>
+<text x="1236" y="376.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">Collection of unused chunks</text>
+<text x="536" y="1092.0" font-family="Helvetica, Arial, sans-serif" font-size="20" fill="#f2f2f2">Operator</text>
+<text x="536" y="1120.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">Approves a recovery</text>
+<text x="536" y="1141.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">on a credential the</text>
+<text x="536" y="1162.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">host never holds</text>
+<text x="816" y="1092.0" font-family="Helvetica, Arial, sans-serif" font-size="20" fill="#f2f2f2">Investigator</text>
+<text x="816" y="1120.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">Explains, cannot decide:</text>
+<text x="816" y="1141.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">an agent over MCP,</text>
+<text x="816" y="1162.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">read-only tools</text>
+<path d="M590.0,250.0 L360.0,250.0" fill="none" stroke="#c9ccd1" stroke-width="2" stroke-linejoin="round" marker-end="url(#a)"/>
+<text x="400" y="235.0" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#9aa0a6">take a snapshot</text>
+<path d="M215.0,190.0 L215.0,96.0 L215.7,88.1 L217.9,81.6 L221.5,76.5 L226.6,72.9 L233.1,70.7 L241.0,70.0 L1369.0,70.0 L1376.9,70.7 L1383.4,72.9 L1388.5,76.5 L1392.1,81.6 L1394.3,88.1 L1395.0,96.0 L1395.0,190.0" fill="none" stroke="#c9ccd1" stroke-width="2" stroke-linejoin="round" marker-end="url(#a)"/>
+<text x="700" y="57.0" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#9aa0a6">upload chunks, commit the backup</text>
+<path d="M360.0,410.0 L590.0,410.0" fill="none" stroke="#c9ccd1" stroke-width="2" stroke-linejoin="round" marker-end="url(#a)"/>
+<text x="400" y="395.0" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#9aa0a6">report (a hint)</text>
+<path d="M970.0,410.0 L1220.0,410.0" fill="none" stroke="#c9ccd1" stroke-width="2" stroke-linejoin="round" marker-end="url(#a)"/>
+<text x="990" y="395.0" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#9aa0a6">read changed chunks</text>
+<path d="M780.0,470.0 L780.0,510.0" fill="none" stroke="#c9ccd1" stroke-width="2" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M970.0,570.0 L1220.0,570.0" fill="none" stroke="#c9ccd1" stroke-width="2" stroke-linejoin="round" marker-end="url(#a)" marker-start="url(#a)"/>
+<text x="990" y="555.0" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#9aa0a6">locked set, manifests</text>
+<path d="M780.0,630.0 L780.0,670.0" fill="none" stroke="#c9ccd1" stroke-width="2" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M970.0,730.0 L1220.0,730.0" fill="none" stroke="#c9ccd1" stroke-width="2" stroke-linejoin="round" marker-end="url(#a)"/>
+<text x="990" y="715.0" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#9aa0a6">restore, checked by hash</text>
+<path d="M590.0,730.0 L360.0,730.0" fill="none" stroke="#c9ccd1" stroke-width="2" stroke-linejoin="round" marker-end="url(#a)"/>
+<text x="390" y="715.0" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#9aa0a6">clean room, then cutover</text>
+<path d="M780.0,790.0 L780.0,850.0" fill="none" stroke="#c9ccd1" stroke-width="2" stroke-linejoin="round" marker-end="url(#a)" marker-start="url(#a)"/>
+<path d="M630.0,1060.0 L630.0,970.0" fill="none" stroke="#c9ccd1" stroke-width="2" stroke-linejoin="round" marker-end="url(#a)"/>
+<text x="640" y="1021.0" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#9aa0a6">approves</text>
+<path d="M920.0,1060.0 L920.0,970.0" fill="none" stroke="#c9ccd1" stroke-width="2" stroke-linejoin="round" marker-end="url(#a)"/>
+<text x="930" y="1021.0" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#9aa0a6">reads</text>
+</svg>
