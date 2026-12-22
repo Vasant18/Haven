@@ -88,23 +88,9 @@ func (c *Conn) Chunks(ctx context.Context) (*client.Cluster, error) {
 
 // Commit stores a manifest of entries, with the chunks in data that they use, and
 // commits it to set as a backup. files and bytes are what the catalog shows for
-// it. A commit that a sweep of the cluster's collection overlapped is made again,
-// with the data sent again, as ARK requires. It returns the manifest's id.
+// it. It returns the manifest's id.
 func (c *Conn) Commit(ctx context.Context, set string, entries []manifest.Entry, data map[chunk.Hash][]byte, files int, bytes int64) (chunk.Hash, error) {
-	raw, err := manifest.Encode(manifest.Manifest{Entries: WithDirs(entries)})
-	if err != nil {
-		return chunk.Hash{}, err
-	}
-	id := chunk.Sum(raw)
-	for range 5 {
-		cl, err := c.Chunks(ctx)
-		if err != nil {
-			return id, err
-		}
-		se, err := c.begin(ctx)
-		if err != nil {
-			return id, err
-		}
+	return c.CommitWith(ctx, set, func(ctx context.Context, cl *client.Cluster) (Built, error) {
 		// Only what is put after Begin is safe from a sweep this commit overlaps,
 		// so whatever the cluster no longer has is sent again inside the session.
 		for h, d := range data {
@@ -112,13 +98,50 @@ func (c *Conn) Commit(ctx context.Context, set string, entries []manifest.Entry,
 				continue
 			}
 			if err := cl.Put(ctx, h, d); err != nil {
-				return id, err
+				return Built{}, err
 			}
 		}
+		return Built{Entries: entries, Files: files, Bytes: bytes}, nil
+	})
+}
+
+// Built is what a build in CommitWith made: a manifest's entries, whose chunks it
+// has made sure the cluster holds, and what the catalog shows for them.
+type Built struct {
+	Entries []manifest.Entry
+	Files   int
+	Bytes   int64
+}
+
+// CommitWith opens an upload session, runs build in it, and commits the manifest
+// of what build returns to set. build must make sure, inside the session, that the
+// cluster holds every chunk the entries use: put it, or see that it is there. A
+// commit that a sweep of the cluster's collection overlapped is refused by ARK,
+// and build runs again in a new session, as ARK requires. It returns the
+// manifest's id.
+func (c *Conn) CommitWith(ctx context.Context, set string, build func(ctx context.Context, cl *client.Cluster) (Built, error)) (chunk.Hash, error) {
+	for range 5 {
+		cl, err := c.Chunks(ctx)
+		if err != nil {
+			return chunk.Hash{}, err
+		}
+		se, err := c.begin(ctx)
+		if err != nil {
+			return chunk.Hash{}, err
+		}
+		b, err := build(ctx, cl)
+		if err != nil {
+			return chunk.Hash{}, err
+		}
+		raw, err := manifest.Encode(manifest.Manifest{Entries: WithDirs(b.Entries)})
+		if err != nil {
+			return chunk.Hash{}, err
+		}
+		id := chunk.Sum(raw)
 		if err := cl.Put(ctx, id, raw); err != nil {
 			return id, fmt.Errorf("the manifest: %w", err)
 		}
-		err = c.Meta.RecordBackup(ctx, meta.Backup{Set: set, ID: id, Files: files, Bytes: bytes}, se.Session)
+		err = c.Meta.RecordBackup(ctx, meta.Backup{Set: set, ID: id, Files: b.Files, Bytes: b.Bytes}, se.Session)
 		if !errors.Is(err, meta.ErrSwept) {
 			if err != nil {
 				return id, fmt.Errorf("stored as %s but not recorded in the catalog: %w", id, err)
@@ -126,7 +149,7 @@ func (c *Conn) Commit(ctx context.Context, set string, entries []manifest.Entry,
 			return id, nil
 		}
 	}
-	return id, errors.New("the cluster's collection kept overlapping the commit")
+	return chunk.Hash{}, errors.New("the cluster's collection kept overlapping the commit")
 }
 
 func (c *Conn) begin(ctx context.Context) (meta.Began, error) {
