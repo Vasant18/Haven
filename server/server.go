@@ -37,6 +37,7 @@ import (
 	"github.com/Vasant18/ark/manifest"
 	"github.com/Vasant18/ark/meta"
 	"github.com/Vasant18/haven/agentapi"
+	"github.com/Vasant18/haven/analyze"
 	"github.com/Vasant18/haven/asset"
 	"github.com/Vasant18/haven/canary"
 	"github.com/Vasant18/haven/cluster"
@@ -74,6 +75,9 @@ type Server struct {
 	cfg    Config
 	secret []byte
 	key    ledger.Key
+	cache  *analyze.Cache
+	// kick asks Run to analyze an asset now, rather than at the next poll.
+	kick chan string
 
 	mu     sync.Mutex
 	assets map[string]*tracked
@@ -83,9 +87,10 @@ type Server struct {
 // tracked is what the control plane knows of one asset, all of it read back from
 // the asset's ledger when the control plane starts.
 type tracked struct {
-	asset  asset.Asset
-	ledger *ledger.Ledger
-	sync   sync.Mutex // one reading of the catalog at a time
+	asset     asset.Asset
+	ledger    *ledger.Ledger
+	sync      sync.Mutex // one reading of the catalog at a time
+	analyzing sync.Mutex // one analysis at a time
 
 	// Under Server.mu:
 	recorded map[chunk.Hash]bool // snapshots in the ledger
@@ -138,7 +143,7 @@ func Open(ctx context.Context, cfg Config) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Server{cfg: cfg, secret: secret, key: key, assets: map[string]*tracked{}}
+	s := &Server{cfg: cfg, secret: secret, key: key, assets: map[string]*tracked{}, cache: analyze.NewCache(0), kick: make(chan string, 64)}
 	if err := s.reload(ctx); err != nil {
 		return nil, err
 	}
@@ -295,8 +300,8 @@ func (s *Server) syncCatalog(ctx context.Context, t *tracked) error {
 	return nil
 }
 
-// Run reads the registry and the catalog every Poll until ctx ends, and writes the
-// ledgers' segments.
+// Run reads the registry and the catalog every Poll until ctx ends, analyzes what
+// is new, and writes the ledgers' segments.
 func (s *Server) Run(ctx context.Context) error {
 	tick := time.NewTicker(s.cfg.Poll)
 	defer tick.Stop()
@@ -305,8 +310,17 @@ func (s *Server) Run(ctx context.Context) error {
 		case <-ctx.Done():
 			return nil
 		case <-tick.C:
+			s.Tick(ctx)
+		case name := <-s.kick:
+			s.mu.Lock()
+			t := s.assets[name]
+			s.mu.Unlock()
+			if t != nil {
+				if err := s.analyzeAll(ctx, t); err != nil {
+					s.cfg.Logf("asset %s: analysis: %v", name, err)
+				}
+			}
 		}
-		s.Tick(ctx)
 	}
 }
 
@@ -318,6 +332,9 @@ func (s *Server) Tick(ctx context.Context) {
 	for _, t := range s.tracked() {
 		if err := s.syncCatalog(ctx, t); err != nil {
 			s.cfg.Logf("asset %s: reading the catalog: %v", t.asset.Name, err)
+		}
+		if err := s.analyzeAll(ctx, t); err != nil {
+			s.cfg.Logf("asset %s: analysis: %v", t.asset.Name, err)
 		}
 		if err := t.ledger.Compact(ctx); err != nil {
 			s.cfg.Logf("asset %s: writing the ledger's segment: %v", t.asset.Name, err)
@@ -517,6 +534,10 @@ func (s *Server) done(w http.ResponseWriter, r *http.Request) {
 		t.task = nil
 	}
 	s.mu.Unlock()
+	select {
+	case s.kick <- t.asset.Name:
+	default:
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 

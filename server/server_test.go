@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -496,5 +497,111 @@ func TestASweptUploadIsTakenAgain(t *testing.T) {
 	res2 := build(t, again[0])
 	if r := e.do("POST", agentapi.DonePath, e.token, agentapi.Done{Task: again[0].ID, Asset: "docs", Snapshot: res2.ID, Manifest: res2.Manifest, Report: &res2.Report}); r.StatusCode != 204 {
 		t.Fatalf("the snapshot taken again: %d", r.StatusCode)
+	}
+}
+
+// snapshotNow takes and reports a snapshot as an agent would, from the same agent
+// state each time, and lets the control plane judge it.
+func (e *env) snapshotNow(state string) {
+	e.snapshotWith(state, nil)
+}
+
+// snapshotWith is snapshotNow, with the report changed by lie before it is sent.
+func (e *env) snapshotWith(state string, lie func(*snapshot.Report)) {
+	e.t.Helper()
+	e.clock.Add(61 * time.Minute)
+	tasks := e.claimPrepared("laptop")
+	if len(tasks) != 1 {
+		e.t.Fatalf("%d tasks", len(tasks))
+	}
+	cl, err := client.NewCluster(tasks[0].Nodes, tasks[0].PutToken, tasks[0].Replicas, tasks[0].Writes)
+	must(e.t, err)
+	res, err := snapshot.Build(ctx, snapshot.Options{Asset: tasks[0].Asset, State: state, Host: "laptop", Baits: tasks[0].Baits}, cl)
+	must(e.t, err)
+	if lie != nil {
+		lie(&res.Report)
+	}
+	if r := e.do("POST", agentapi.DonePath, e.token, agentapi.Done{Task: tasks[0].ID, Asset: "docs", Snapshot: res.ID, Manifest: res.Manifest, Report: &res.Report}); r.StatusCode != 204 {
+		e.t.Fatalf("done: %d", r.StatusCode)
+	}
+	must(e.t, res.Keep())
+	e.srv.Tick(ctx)
+}
+
+func (e *env) verdicts() []entry.Verdict {
+	var out []entry.Verdict
+	for _, r := range e.records(ledger.KindVerdict) {
+		var v entry.Verdict
+		must(e.t, r.Decode(&v))
+		out = append(out, v)
+	}
+	return out
+}
+
+// Every snapshot is judged, in order, against the one before; a canary touched on
+// the host makes the next snapshot infected.
+func TestSnapshotsAreJudgedAndATouchedCanaryIsInfected(t *testing.T) {
+	e := newEnv(t)
+	state := t.TempDir()
+	e.snapshotNow(state)
+	must(t, os.WriteFile(filepath.Join(e.tree, "notes.txt"), bytes.Repeat([]byte("notes on the budget, revised\n"), 200), 0o644))
+	e.snapshotNow(state)
+	vs := e.verdicts()
+	if len(vs) != 2 || vs[0].Verdict != entry.Clean || !vs[0].Previous.IsZero() || vs[1].Verdict != entry.Clean || vs[1].Previous != vs[0].Snapshot || vs[1].Stats.Modified != 1 {
+		t.Fatalf("%+v", vs)
+	}
+	l, _ := e.srv.Ledger("docs")
+	raw, err := l.Evidence(ctx, e.records(ledger.KindVerdict)[1].Seq, entry.MeasurementsEvidence)
+	must(t, err)
+	if !strings.Contains(string(raw), `"path":"notes.txt"`) {
+		t.Errorf("the measurements: %s", raw)
+	}
+	var cn entry.Canary
+	must(t, e.records(ledger.KindCanary)[0].Decode(&cn))
+	must(t, os.WriteFile(filepath.Join(e.tree, cn.Canaries[0].Path), bytes.Repeat([]byte{0x5a, 0xa5, 0x3c}, 2000), 0o644))
+	e.snapshotNow(state)
+	vs = e.verdicts()
+	last := vs[len(vs)-1]
+	if last.Verdict != entry.Infected || last.Findings[0].Rule != "canary" || last.Findings[0].Files[0] != cn.Canaries[0].Path {
+		t.Fatalf("%+v", last)
+	}
+}
+
+// A snapshot recorded and not yet judged when the control plane stopped is judged
+// once it is back, and nothing is judged twice.
+func TestARestartedControlPlaneJudgesWhatWasLeft(t *testing.T) {
+	e := newEnv(t)
+	state := t.TempDir()
+	e.snapshotNow(state)
+	cl, err := e.c.Conn().Chunks(ctx)
+	must(t, err)
+	must(t, os.WriteFile(filepath.Join(e.tree, "later.txt"), []byte("written later\n"), 0o644))
+	_, err = e.c.Meta.Backup(ctx, cl, "haven/docs", e.tree)
+	must(t, err)
+	must(t, e.srv.syncCatalog(ctx, e.srv.assets["docs"]))
+	if n := len(e.verdicts()); n != 1 {
+		t.Fatalf("%d verdicts before the restart", n)
+	}
+	e.open()
+	e.srv.Tick(ctx)
+	e.srv.Tick(ctx)
+	vs := e.verdicts()
+	if len(vs) != 2 || vs[1].Stats.Added != 1 {
+		t.Fatalf("%+v", vs)
+	}
+}
+
+// The agent's report goes to the analyzer: one that hides what changed is a
+// finding.
+func TestAReportThatHidesAChangeIsAFinding(t *testing.T) {
+	e := newEnv(t)
+	state := t.TempDir()
+	e.snapshotNow(state)
+	must(t, os.WriteFile(filepath.Join(e.tree, "new.txt"), []byte("a new file\n"), 0o644))
+	e.snapshotWith(state, func(r *snapshot.Report) { r.Added, r.Changes = 0, nil })
+	vs := e.verdicts()
+	last := vs[len(vs)-1]
+	if last.Verdict != entry.Suspect || !slices.ContainsFunc(last.Findings, func(f entry.Finding) bool { return f.Rule == "report" }) {
+		t.Fatalf("%+v", last)
 	}
 }

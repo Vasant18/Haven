@@ -4,8 +4,9 @@
 # tasks bring a put-only token, and the control plane commits its snapshots. An asset snapshotted every minute: the first
 # snapshot is taken at once, with its canaries; a file changed, and the next
 # scheduled snapshot records it; the latest snapshot restores, and diff -r finds
-# it the same as the tree; the control plane, restarted, reads the same ledger.
-# Takes a little over a minute. Needs ARK beside this repository (../ark).
+# it the same as the tree; the control plane, restarted, reads the same ledger; a
+# canary encrypted on the host makes the next snapshot infected. Takes about two
+# and a half minutes. Needs ARK beside this repository (../ark).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 work=$(mktemp -d)
@@ -65,17 +66,20 @@ ok "a control plane on 17800 and an agent for host laptop, holding no ARK token"
 ledger() { "$work/bin/haven-server" ledger -dir "$cp" docs; }
 count() { ledger | awk -v k="$1" '$3 == k' | wc -l | tr -d ' '; }
 for _ in $(seq 200); do [[ $(count canary) == 1 ]] && break; sleep 0.1; done
-[[ $(count asset) == 1 && $(count snapshot) == 1 && $(count report) == 1 && $(count canary) == 1 ]] || fail "after the first snapshot: $(ledger)"
+for _ in $(seq 100); do [[ $(count verdict) == 1 ]] && break; sleep 0.1; done
+[[ $(count asset) == 1 && $(count snapshot) == 1 && $(count report) == 1 && $(count canary) == 1 && $(count verdict) == 1 ]] || fail "after the first snapshot: $(ledger)"
 canaries=$(find "$tree" -type f | grep -cE '/(!|_|0-|00_|!!)[a-z-]+[a-z0-9-]*\.(txt|csv|md|rtf|xml|log)$' || true)
 (( canaries == 4 )) || fail "$canaries canaries planted"
-ok "the first snapshot at once: an asset, a snapshot, a report and 4 canaries in the ledger"
+ok "the first snapshot at once: an asset, a snapshot, a report, 4 canaries and a verdict in the ledger"
 
 echo "a change made after the first snapshot" >>"$tree/notes.txt"
 echo "new" >"$tree/reports/q2.txt"
 for _ in $(seq 90); do [[ $(count report) == 2 ]] && break; sleep 1; done
 [[ $(count report) == 2 && $(count snapshot) == 2 ]] || fail "no second scheduled snapshot: $(ledger)"
 ledger | awk '$3 == "report"' | tail -1 | grep -q '"added":1,"modified":1' || fail "the second report: $(ledger | tail -3)"
-ok "the next snapshot a minute later: one file added, one modified"
+for _ in $(seq 100); do [[ $(count verdict) == 2 ]] && break; sleep 0.1; done
+ledger | awk '$3 == "verdict"' | tail -1 | grep -q '"verdict":"clean"' || fail "the second verdict: $(ledger | tail -2)"
+ok "the next snapshot a minute later: one file added, one modified, judged clean"
 
 latest=$("$work/bin/ark" backups haven/docs | awk 'NF' | tail -1 | awk '{print $4}')
 code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $ARK_PUT_TOKENS" "$(url 1)/v1/chunks/$latest")
@@ -94,4 +98,12 @@ sleep 2
 [[ $(ledger | tail -1) == "$before" ]] || fail "the restarted control plane wrote: $(ledger | tail -3)"
 "$work/bin/haven-server" ledger -dir "$cp" -verify docs | tail -1 | grep -q "verified" || fail "the ledger does not verify"
 ok "a restarted control plane reads the same ledger and adds nothing; the ledger verifies"
+
+canary=$(find "$tree" -maxdepth 1 -type f | grep -E '/(!|_|0-|00_|!!)[a-z]' | head -1)
+[[ -n $canary ]] || fail "no canary at the top of the tree"
+head -c "$(wc -c <"$canary")" /dev/urandom >"$canary.enc" && mv "$canary.enc" "$canary"
+for _ in $(seq 90); do [[ $(count verdict) == 3 ]] && break; sleep 1; done
+ledger | awk '$3 == "verdict"' | tail -1 | grep -q '"verdict":"infected"' || fail "a canary encrypted, the verdict: $(ledger | tail -2)"
+ledger | awk '$3 == "verdict"' | tail -1 | grep -q '"rule":"canary"' || fail "infected, but not by the canary: $(ledger | tail -1)"
+ok "a canary encrypted on the host: the next snapshot is judged infected, by the canary rule"
 echo "all checks passed"
