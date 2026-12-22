@@ -146,7 +146,7 @@ difference is itself a record.
 content that looks like what was there, can stay under any rule. What Haven
 promises is the opposite direction: when a rule fires, the evidence is there, and the
 clean point is chosen from what came *before* the first doubt, with a margin the
-operator sets (default: two snapshots, or a day).
+operator sets (default: two snapshots; a length of time can be required as well).
 
 ## The clean point, and recovering without losing a day
 

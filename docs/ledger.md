@@ -1,0 +1,159 @@
+# The ledger and the asset model
+
+Everything Haven decides is written down before it acts on it, in a ledger that
+neither Haven nor an attacker can quietly rewrite. This part is that ledger, and
+the model of what is protected.
+
+## Assets
+
+An **asset** is a directory on a host: a name, the agent (host) that protects it, an
+absolute path, and a policy.
+
+```json
+{
+  "name": "docs",
+  "host": "laptop",
+  "path": "/home/v/docs",
+  "policy": {
+    "every": "1h0m0s",
+    "lock": "720h0m0s",
+    "keep_last": 336, "keep_daily": 60, "keep_weekly": 52,
+    "ledger_lock": "26280h0m0s",
+    "margin": { "snapshots": 2 },
+    "canaries": 8,
+    "sensitivity": "normal",
+    "exclude": ["node_modules", "*.tmp"]
+  },
+  "depends_on": ["db"]
+}
+```
+
+| Field | What it does |
+|---|---|
+| `every` | time between snapshots, at least a minute |
+| `lock` | every snapshot is locked for this long from its commit; at least `every` |
+| `keep_*` | the retention ARK applies once a lock has ended; with none set, everything is kept |
+| `ledger_lock` | each ledger record's lock; at least `lock`, since it is the evidence |
+| `margin` | how far before an incident's onset the clean point must be: so many snapshots, and if `time` is set, at least that long too |
+| `canaries` | how many canary files the agent plants (1 to 64) |
+| `sensitivity` | `low`, `normal` or `high`: how readily the detection rules fire against the asset's own baseline |
+| `exclude` | slash-separated globs relative to the directory; a match excludes everything inside it too |
+| `depends_on` | assets that are recovered before this one |
+
+Unset fields get defaults (`asset.Defaults`): a snapshot an hour, a thirty-day lock,
+two weeks of hourly snapshots and two months of daily ones, a three-year ledger lock,
+a margin of two snapshots, eight canaries. A retention rule that is asked for is the
+only one: "keep the last 10" does not quietly gain a daily and a weekly rule.
+
+Names (of assets, hosts and pieces of evidence) are 1 to 64 characters of `a-z`,
+`0-9`, `.`, `-`, `_`, starting with a letter or digit, with no `..`. A name ends up
+in ARK set names and paths, so it can never hold a slash.
+
+**In ARK**, an asset has two sets:
+
+| Set | Holds | Policy |
+|---|---|---|
+| `haven/<name>` | the snapshots | `lock` and the `keep_*` rules |
+| `haven/<name>/ledger` | the ledger | `ledger_lock`, and nothing is ever let go |
+
+**The registry** is the control plane's list of assets: one JSON file per asset in a
+directory, each written to a temporary file and renamed into place, so a crash leaves
+the old file or the new. Opening it checks every file as a new asset would be
+checked: a file whose name does not match the asset in it, an unknown field, or a
+dependency cycle stops it opening. Dependencies must exist, may not form a cycle,
+and an asset another depends on cannot be removed. `Order` gives the recovery
+order: every asset after the ones it depends on, ties broken by name.
+
+## The ledger
+
+One ledger per asset. A record is one line of JSON:
+
+```json
+{"seq":3,"prev":"5c1e…","at":"2026-12-22T10:00:00.000001Z","asset":"docs","kind":"verdict",
+ "body":{"snapshot":"…","score":0.82,"verdict":"infected"},
+ "evidence":[{"name":"sample.bin","hash":"9f2a…","size":5000}]}
+```
+
+- `seq` counts from 1, without a gap.
+- `prev` is the SHA-256 of the line before (zero for the first), so each record
+  vouches for everything before it.
+- `at` is in UTC and never earlier than the record before. A clock that went back
+  is clamped, not trusted.
+- `kind` is one of `asset`, `snapshot`, `report`, `verdict`, `incident`,
+  `isolation`, `plan`, `approval`, `recovery`, `note`. The body is a JSON object
+  whose shape belongs to the part that writes that kind.
+- `evidence` names, by hash and size, the blobs kept with the record: the samples
+  the analyzer measured, an agent's report. Since the line names them by hash, the
+  chain covers the evidence as well as the records. At most 32 pieces, each at most
+  one ARK chunk (4 MiB).
+
+**One spelling.** A line is accepted only in the form `encoding/json` writes for it:
+no spaces, fields in order, lowercase hex, `Z` for UTC, no unknown fields, no
+trailing bytes. `Parse` re-encodes every line it reads and refuses one that comes out
+different. So a record has exactly one hash, and nobody can write "the same" record
+in a way that hashes differently.
+
+### Kept in ARK
+
+Each record is a backup in the set `haven/<asset>/ledger`. Its manifest lists:
+
+```
+r/000000000003            the record's line (one chunk, named by the record's hash)
+e/000000000003/sample.bin each piece of its evidence
+```
+
+The catalog shows the record's number as the backup's file count. That gives a
+second writer a way to see it is behind: before it commits record *n*, a writer
+looks for a backup numbered *n* or more and stops with `ErrConflict` if there is
+one. This is a look, not a lock. ARK has no lock to give, and two writers that look
+at the same moment can both commit record *n*. That is a **fork**, and every reader
+refuses it from then on.
+
+Opening a ledger reads the set's manifests and nothing else. No local state is
+needed, so the control plane can be lost and rebuilt. It checks:
+
+- every backup is one record and its own evidence. A backup of anything else in the
+  set, two records in one backup, evidence filed under another record, or a path in
+  another spelling is refused;
+- one line per place: the same line kept twice (a retried commit) is fine, two
+  different lines are a fork;
+- no gaps, and each record names the hash of the one before;
+- the evidence kept with each record is exactly what the record names, by name and
+  hash.
+
+Evidence is read lazily: `Evidence(seq, name)` fetches one piece and checks it
+against the record's hash and size. `Verify` fetches all of it.
+
+**Locks.** The ledger's set gets a compliance lock (`ledger_lock`). Opening never
+shortens a lock: ARK refuses that anyway, and Haven asks only for a longer one. A
+locked record cannot be forgotten, and neither can the chunks it lists. Ledger
+records are never let go after their lock: the set has no keep rules.
+
+### What it does not stop
+
+- **The last record.** Nothing after it vouches for it, so a change to it shows only
+  as a different head. The head is what to compare, and what a later part anchors
+  outside ARK (in VEIL, as Rewind's chain is).
+- **A writer with the cluster token.** ARK has one token for the whole cluster, so
+  whoever holds it can commit to the ledger's set. What they cannot do is erase or
+  change what is locked. A record they add that does not fit the chain stops the
+  ledger opening, which is loud, not silent. Scoped tokens in ARK would close this.
+
+## How it was checked
+
+- `ledger`: records read back from the backend the same, byte for byte; evidence
+  fetched and checked; a fork (two writers committing the same place), a gap, a
+  changed body, a record of another asset, evidence dropped or added, records
+  swapped: all refused. A second writer that is behind is turned away and can append
+  once it has read the ledger again. The clock going back is clamped. Twelve
+  non-canonical spellings of a valid line are refused.
+- The same against an ARK cluster in the test process (`internal/arktest`): a
+  ledger written by one process is reopened by another from the catalog alone, with
+  a storage node down; records are locked and cannot be forgotten; a race between two
+  writers leaves a fork that is refused; foreign backups in the set are refused, each
+  with its own reason.
+- `asset`: defaults, every check, exclusions, durations, the registry across a
+  restart, cycles, recovery order, and files that are wrong.
+- Fuzzers on the line parser (whatever parses encodes back to the same bytes) and on
+  the manifest reader.
+- Planted bugs: each check above, removed in turn, makes a test fail.
