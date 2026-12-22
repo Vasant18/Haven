@@ -66,8 +66,11 @@ type Config struct {
 	// PutToken is the put-only token the storage nodes take, which tasks hand to
 	// agents.
 	PutToken string
-	Now      func() time.Time
-	Logf     func(format string, args ...any)
+	// IsolateBefore is how many snapshots before one judged not clean are locked
+	// with it, as what a recovery will be taken from (0: 48).
+	IsolateBefore int
+	Now           func() time.Time
+	Logf          func(format string, args ...any)
 }
 
 // Server is a running control plane.
@@ -125,6 +128,9 @@ func Open(ctx context.Context, cfg Config) (*Server, error) {
 	}
 	if cfg.Now == nil {
 		cfg.Now = time.Now
+	}
+	if cfg.IsolateBefore == 0 {
+		cfg.IsolateBefore = 48
 	}
 	if cfg.Logf == nil {
 		cfg.Logf = log.Printf
@@ -319,6 +325,9 @@ func (s *Server) Run(ctx context.Context) error {
 				if err := s.analyzeAll(ctx, t); err != nil {
 					s.cfg.Logf("asset %s: analysis: %v", name, err)
 				}
+				if err := s.isolateAll(ctx, t); err != nil {
+					s.cfg.Logf("asset %s: isolation: %v", name, err)
+				}
 			}
 		}
 	}
@@ -335,6 +344,9 @@ func (s *Server) Tick(ctx context.Context) {
 		}
 		if err := s.analyzeAll(ctx, t); err != nil {
 			s.cfg.Logf("asset %s: analysis: %v", t.asset.Name, err)
+		}
+		if err := s.isolateAll(ctx, t); err != nil {
+			s.cfg.Logf("asset %s: isolation: %v", t.asset.Name, err)
 		}
 		if err := t.ledger.Compact(ctx); err != nil {
 			s.cfg.Logf("asset %s: writing the ledger's segment: %v", t.asset.Name, err)

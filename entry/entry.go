@@ -147,3 +147,18 @@ type Stats struct {
 	// Canaries: canaries changed, moved or gone.
 	Canaries int `json:"canaries"`
 }
+
+// Isolation is a ledger.KindIsolation record: a snapshot that was not judged clean,
+// locked as evidence, and the snapshots before it, locked as what a recovery will
+// be taken from, so that retention cannot take either while the incident is
+// handled. An isolated snapshot is never restored but on purpose.
+type Isolation struct {
+	// Snapshot is the one the verdict was on, and Verdict what it was.
+	Snapshot chunk.Hash `json:"snapshot"`
+	Verdict  string     `json:"verdict"`
+	Until    time.Time  `json:"until"`
+	// Locked are the snapshots locked until then, the verdict's last; Missing, any
+	// the catalog no longer had.
+	Locked  []chunk.Hash `json:"locked"`
+	Missing []chunk.Hash `json:"missing,omitempty"`
+}

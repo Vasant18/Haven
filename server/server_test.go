@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -17,6 +18,7 @@ import (
 	"github.com/Vasant18/ark/chunk"
 	"github.com/Vasant18/ark/client"
 	"github.com/Vasant18/ark/manifest"
+	"github.com/Vasant18/ark/meta"
 	"github.com/Vasant18/haven/agent"
 	"github.com/Vasant18/haven/agentapi"
 	"github.com/Vasant18/haven/asset"
@@ -603,5 +605,128 @@ func TestAReportThatHidesAChangeIsAFinding(t *testing.T) {
 	last := vs[len(vs)-1]
 	if last.Verdict != entry.Suspect || !slices.ContainsFunc(last.Findings, func(f entry.Finding) bool { return f.Rule == "report" }) {
 		t.Fatalf("%+v", last)
+	}
+}
+
+func (e *env) isolations() []entry.Isolation {
+	var out []entry.Isolation
+	for _, r := range e.records(ledger.KindIsolation) {
+		var i entry.Isolation
+		must(e.t, r.Decode(&i))
+		out = append(out, i)
+	}
+	return out
+}
+
+// A snapshot judged not clean is isolated: it, and the snapshots before it, are
+// locked for the ledger's lock, and cannot be forgotten.
+func TestASnapshotNotJudgedCleanIsIsolated(t *testing.T) {
+	e := newEnv(t)
+	state := t.TempDir()
+	e.snapshotNow(state)
+	must(t, os.WriteFile(filepath.Join(e.tree, "notes.txt"), []byte("revised\n"), 0o644))
+	e.snapshotNow(state)
+	if n := len(e.isolations()); n != 0 {
+		t.Fatalf("%d isolations of clean snapshots", n)
+	}
+	var cn entry.Canary
+	must(t, e.records(ledger.KindCanary)[0].Decode(&cn))
+	must(t, os.WriteFile(filepath.Join(e.tree, cn.Canaries[0].Path), bytes.Repeat([]byte{0x5a, 0xa5, 0x3c}, 2000), 0o644))
+	e.snapshotNow(state)
+	vs := e.verdicts()
+	if vs[2].Verdict != entry.Infected {
+		t.Fatalf("%+v", vs[2])
+	}
+	is := e.isolations()
+	if len(is) != 1 || is[0].Snapshot != vs[2].Snapshot || is[0].Verdict != entry.Infected || len(is[0].Locked) != 3 || len(is[0].Missing) != 0 {
+		t.Fatalf("%+v", is)
+	}
+	if is[0].Locked[2] != vs[2].Snapshot || is[0].Locked[0] != vs[0].Snapshot {
+		t.Errorf("locked %v", is[0].Locked)
+	}
+	bs, err := e.c.Meta.Backups(ctx, "haven/docs")
+	must(t, err)
+	a := e.srv.assets["docs"].asset
+	for _, b := range bs {
+		if b.LockUntil.Before(time.Now().Add(a.Policy.LedgerLock.D() - time.Hour)) {
+			t.Errorf("backup %s locked only until %v", b.ID, b.LockUntil)
+		}
+		if err := e.c.Meta.Forget(ctx, b.Set, b.ID); err == nil {
+			t.Errorf("an isolated snapshot %s was forgotten", b.ID)
+		}
+	}
+	// Done once: the next tick does not isolate again.
+	e.srv.Tick(ctx)
+	if n := len(e.isolations()); n != 1 {
+		t.Errorf("%d isolations after a tick", n)
+	}
+}
+
+// A verdict whose isolation was not recorded (a crash between the two) is isolated
+// at the next tick.
+func TestAnIsolationLeftUndoneIsDoneAtTheNextTick(t *testing.T) {
+	e := newEnv(t)
+	state := t.TempDir()
+	e.snapshotNow(state)
+	l, _ := e.srv.Ledger("docs")
+	var first entry.Verdict
+	must(t, e.records(ledger.KindVerdict)[0].Decode(&first))
+	// A suspect verdict, recorded as the analyzer would, and nothing after it.
+	v := first
+	v.Verdict, v.Score = entry.Suspect, 40
+	_, _, err := l.Append(ctx, ledger.KindVerdict, v, nil)
+	must(t, err)
+	e.srv.Tick(ctx)
+	is := e.isolations()
+	if len(is) != 1 || is[0].Snapshot != v.Snapshot || is[0].Verdict != entry.Suspect {
+		t.Fatalf("%+v", is)
+	}
+}
+
+// Retention takes what no rule keeps once its lock ends: an isolated snapshot is
+// locked, and stays. With a lock of a minute, this takes a minute.
+func TestRetentionCannotTakeAnIsolatedSnapshot(t *testing.T) {
+	if testing.Short() {
+		t.Skip("waits for a lock of a minute to end")
+	}
+	c := arktest.New(t, 3, arktest.Options{Grace: time.Second})
+	dir := filepath.Join(t.TempDir(), "cp")
+	must(t, Init(dir))
+	tree := filepath.Join(t.TempDir(), "docs")
+	must(t, os.MkdirAll(tree, 0o755))
+	reg, err := asset.OpenRegistry(filepath.Join(dir, assetsDir))
+	must(t, err)
+	a := asset.Asset{Name: "docs", Host: "laptop", Path: tree}
+	a.Policy.Every, a.Policy.Lock, a.Policy.KeepLast = asset.Duration(time.Minute), asset.Duration(time.Minute), 1
+	_, err = reg.Put(a)
+	must(t, err)
+	s, err := Open(ctx, Config{Dir: dir, Conn: c.Conn(), Logf: t.Logf, PutToken: arktest.PutToken, IsolateBefore: 1})
+	must(t, err)
+	cl, err := c.Conn().Chunks(ctx)
+	must(t, err)
+	var ids []chunk.Hash
+	for i := range 4 {
+		must(t, os.WriteFile(filepath.Join(tree, "f.txt"), []byte(fmt.Sprintf("version %d\n", i)), 0o644))
+		b, err := c.Meta.Backup(ctx, cl, "haven/docs", tree)
+		must(t, err)
+		ids = append(ids, b.ID)
+		must(t, s.syncCatalog(ctx, s.assets["docs"]))
+	}
+	// The third judged suspect: it and the second are isolated.
+	l, _ := s.Ledger("docs")
+	_, _, err = l.Append(ctx, ledger.KindVerdict, entry.Verdict{Snapshot: ids[2], Verdict: entry.Suspect, Rules: "test"}, nil)
+	must(t, err)
+	must(t, s.isolateAll(ctx, s.assets["docs"]))
+	gone := func(id chunk.Hash) bool {
+		bs, _ := c.Meta.Backups(ctx, "haven/docs")
+		return !slices.ContainsFunc(bs, func(b meta.Backup) bool { return b.ID == id })
+	}
+	for deadline := time.Now().Add(90 * time.Second); !gone(ids[0]); time.Sleep(time.Second) {
+		if time.Now().After(deadline) {
+			t.Fatal("retention never took the first snapshot")
+		}
+	}
+	if gone(ids[1]) || gone(ids[2]) || gone(ids[3]) {
+		t.Errorf("retention took an isolated snapshot, or the newest: %v %v %v", gone(ids[1]), gone(ids[2]), gone(ids[3]))
 	}
 }
