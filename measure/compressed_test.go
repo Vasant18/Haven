@@ -95,6 +95,75 @@ func TestCompressedTellsCompressionFromCiphertext(t *testing.T) {
 	if Compressed(two) {
 		t.Error("a second gzip member: called compressed")
 	}
+	// Ciphertext in the gzip header's Extra field, then a little real text.
+	var hx bytes.Buffer
+	hz := gzip.NewWriter(&hx)
+	hz.Header.Extra = key[:60000]
+	hz.Write(text[:4000])
+	hz.Close()
+	if Compressed(hx.Bytes()[:min(hx.Len(), Sample)]) {
+		t.Error("ciphertext in the header's Extra field: called compressed")
+	}
+	var hn bytes.Buffer
+	hnz := gzip.NewWriter(&hn)
+	hnz.Header.Comment = string(bytes.Repeat([]byte("x"), 300))
+	hnz.Write(text)
+	hnz.Close()
+	if Compressed(hn.Bytes()[:min(hn.Len(), Sample)]) {
+		t.Error("a gzip header with a long comment: called compressed")
+	}
+	// Ciphertext in blocks a little over two kilobytes, each between zeros, so that
+	// no window of 4 KiB at a half's step would be all ciphertext.
+	var blocks bytes.Buffer
+	bz, _ := gzip.NewWriterLevel(&blocks, gzip.BestCompression)
+	for i := range 12 {
+		bz.Write(make([]byte, 2048+512))
+		bz.Write(key[i*2300 : (i+1)*2300])
+	}
+	bz.Close()
+	if Compressed(blocks.Bytes()[:min(blocks.Len(), Sample)]) {
+		t.Error("ciphertext in blocks between zeros: called compressed")
+	}
+	// The same between text, which has no runs to cut out.
+	var mixed bytes.Buffer
+	mz, _ := gzip.NewWriterLevel(&mixed, gzip.BestCompression)
+	for i := range 12 {
+		mz.Write(text[i*2560 : (i+1)*2560])
+		mz.Write(key[i*2300 : (i+1)*2300])
+	}
+	mz.Write(text[:3000])
+	mz.Close()
+	if Compressed(mixed.Bytes()[:min(mixed.Len(), Sample)]) {
+		t.Error("ciphertext in blocks between text: called compressed")
+	}
+	// Blocks of a kilobyte placed half way across a kilobyte's grid, between text:
+	// each aligned window is half ciphertext, an overlapping one is all of it.
+	var grid bytes.Buffer
+	gw, _ := gzip.NewWriterLevel(&grid, gzip.BestCompression)
+	at := 0
+	for i := range 10 {
+		next := i*4096 + 512
+		gw.Write(text[at:next])
+		gw.Write(key[i*1024 : (i+1)*1024])
+		at = next + 1024
+	}
+	gw.Write(text[at : at+3000])
+	gw.Close()
+	if Compressed(grid.Bytes()[:min(grid.Len(), Sample)]) {
+		t.Error("ciphertext in blocks off the grid: called compressed")
+	}
+	// Pieces shorter than a window, between runs of zeros.
+	var pieces bytes.Buffer
+	pw, _ := gzip.NewWriterLevel(&pieces, gzip.BestCompression)
+	for i := range 30 {
+		pw.Write(make([]byte, 2048))
+		pw.Write(key[i*700 : (i+1)*700])
+	}
+	pw.Write(make([]byte, 2048))
+	pw.Close()
+	if Compressed(pieces.Bytes()[:min(pieces.Len(), Sample)]) {
+		t.Error("ciphertext in short pieces between zeros: called compressed")
+	}
 	// Ciphertext written as binary digits, and gzipped: it is random, as digits.
 	bits := make([]byte, 0, 8*8192)
 	for _, x := range key[:8192] {

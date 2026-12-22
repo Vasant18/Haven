@@ -28,8 +28,12 @@ the verdict can be read, challenged and replayed.
   member, or a stream that inflates to megabytes of zeros before its ciphertext,
   leaves bytes it does not take. Ciphertext in deflate's stored blocks or literals,
   which any program can write, decodes to something random. That is judged over
-  every 4 KiB window of the output as well as the whole, so megabytes of zeros in
-  the same stream cannot thin out a block of ciphertext. A real archive of data that was random to begin with (a gzip
+  every kilobyte of the output, each window a quarter of one from the last, and
+  over the whole with its runs of one byte cut out, so that neither zeros nor text
+  in the same stream can thin out a block of ciphertext. A gzip header with an
+  Extra field, or a name or comment longer than 256 bytes, could carry the
+  ciphertext itself, and such a file is not called compressed (BGZF files, which use
+  the Extra field, count as random for this reason). A real archive of data that was random to begin with (a gzip
   of photos) counts as random. Zip is not read, since a second entry could hide
   anything.
 - **Small alphabets.** Ciphertext can be written out in a handful of characters,
@@ -149,7 +153,8 @@ attacker's), and the canaries touched.
   tell timestamps set back or set alike. The design's timestamps rule is not
   there. The agent sees times, but its word is a hint.
 - **Encryption that does not look random.** Ciphertext written out as words,
-  interleaved finely with filler, or put in another format with structure,
+  interleaved with filler in pieces shorter than a kilobyte, or put in another
+  format with structure,
   compressed or not; or an attacker who encrypts very slowly into contents like the
   old: below every line. Compression adds no way round that a raw file does not
   already have. The clean point is chosen from before the first doubt, with a margin, for
@@ -169,8 +174,10 @@ attacker's), and the canaries touched.
   - forty documents gzipped in place, originals deleted: clean; ciphertext
     wrapped in stored gzip blocks under the same names: infected. Below that, in
     `measure`: a gzip header on ciphertext, zeros then ciphertext (after the
-    stream, in a second member, and in the same stream beside megabytes of zeros),
-    ciphertext as binary digits gzipped: none called compressed;
+    stream, in a second member, in the same stream beside megabytes of zeros),
+    ciphertext in the header's Extra field, in blocks between zeros or text and
+    off the windows' grid, in short pieces between zeros, and as binary digits
+    gzipped: none called compressed;
   - under an extra or a swapped extension: infected; renamed as they are, or
     converted to another text format: clean;
   - deleted and written as random files in the same directories: infected;
