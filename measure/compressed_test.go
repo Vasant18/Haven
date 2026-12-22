@@ -75,6 +75,26 @@ func TestCompressedTellsCompressionFromCiphertext(t *testing.T) {
 	if Compressed(long.Bytes()[:min(long.Len(), Sample)]) {
 		t.Error("a stream of zeros, then ciphertext: called compressed")
 	}
+	// One stream that takes the whole sample: a few megabytes of zeros, which take
+	// a few kilobytes, and a block of ciphertext stored beside them. The whole
+	// output is mostly zeros; a window of it is not.
+	var thin bytes.Buffer
+	tz, _ := gzip.NewWriterLevel(&thin, gzip.BestCompression)
+	tz.Write(make([]byte, 3<<20))
+	tz.Flush()
+	tz.Write(key[:40000])
+	tz.Close()
+	if thin.Len() > Sample {
+		t.Fatalf("the thinned stream is %d bytes, more than a sample", thin.Len())
+	}
+	if Compressed(thin.Bytes()) {
+		t.Error("ciphertext thinned out by zeros in one stream: called compressed")
+	}
+	// Two gzip members, the second ciphertext stored.
+	two := append(gz(text[:20000], gzip.BestCompression), gz(key[:20000], gzip.NoCompression)...)
+	if Compressed(two) {
+		t.Error("a second gzip member: called compressed")
+	}
 	// Ciphertext written as binary digits, and gzipped: it is random, as digits.
 	bits := make([]byte, 0, 8*8192)
 	for _, x := range key[:8192] {
