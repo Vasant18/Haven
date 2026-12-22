@@ -14,6 +14,7 @@ Haven takes snapshots of a host into ARK, reads them back from ARK (never from t
 - [docs/snapshots.md](docs/snapshots.md): the agent, the sensor's report, canaries, and the schedule.
 - [docs/analyzer.md](docs/analyzer.md): how a snapshot is judged, the rules and their baselines.
 - [docs/evaluation.md](docs/evaluation.md): every attack and every noise on four workloads, and what was caught when.
+- [docs/isolation.md](docs/isolation.md): what is locked when a snapshot is not judged clean.
 - [RUNNING.md](RUNNING.md): tests, scripts and the ports they use.
 - [docs/diagrams](docs/diagrams): PlantUML sources and renders (components, snapshot flow, incident states, ledger model, recovery flow) and the two Excalidraw diagrams above.
 - [tools](tools): the scripts that render the diagrams through the PlantUML and Excalidraw MCP servers (`python3 tools/plantuml.py`, `python3 tools/excalidraw.py`; needs `npx`).
