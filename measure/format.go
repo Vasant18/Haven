@@ -45,3 +45,22 @@ func Format(b []byte) string {
 	}
 	return ""
 }
+
+// families are the kinds of file a program converts between: a photo into another
+// photo, a recording into another, an archive into another. A file that changes
+// within one was converted; across them, it was not.
+var families = map[string]string{
+	"jpeg": "image", "png": "image", "gif": "image", "webp": "image", "tiff": "image", "heic": "image",
+	"mp4": "video",
+	"mp3": "audio", "flac": "audio", "ogg": "audio", "wav": "audio",
+	"zip": "archive", "gzip": "archive", "7z": "archive", "rar": "archive", "xz": "archive", "zstd": "archive", "bzip2": "archive",
+}
+
+// Family is the family a format belongs to: its own name if it has none, and ""
+// for no format.
+func Family(format string) string {
+	if f, ok := families[format]; ok {
+		return f
+	}
+	return format
+}

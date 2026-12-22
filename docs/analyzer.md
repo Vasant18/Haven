@@ -54,7 +54,7 @@ the verdict can be read, challenged and replayed.
 | became random | modified, its changed part random now and not before |
 | renamed random | deleted, and added again under an extra or swapped extension (`q1.xlsx` → `q1.xlsx.locked`, `q1.crypt`), random where it was not |
 | rewrote random | modified (or replaced under a new name), random before and after, with other contents: a photo saved again, or a photo encrypted |
-| format lost | random before, and starting as a known kind of file (a JPEG, PNG, PDF, zip, gzip, 7z, SQLite database, git pack, audio, video…), and now starting as no known kind (one that became another kind, a JPEG made a WebP, was converted) |
+| format lost | random before, and starting as a known kind of file (a JPEG, PNG, PDF, zip, gzip, 7z, SQLite database, git pack, audio, video…), and now starting as no kind of its family. The families are what programs convert between: images, audio, video, archives and compressors. A JPEG made a WebP was converted; one that now starts as a zip, or as nothing, was not |
 | unreplaced | deleted, and not replaced: not moved, and not added again under a new or extra extension as a plausible stand-in (a real compressed copy, or one at least half its size; a token file is not) |
 | new random | added, random, in a directory that lost files nothing replaced |
 | zeroed | modified to nothing, or to zeros where it was not |
@@ -173,9 +173,9 @@ attacker's), and the canaries touched.
   definition.
 - **The first day of a new asset**, for attacks the baseline-free rules do not
   see: suspect at most.
-- **Encryption that keeps a file's header**, or puts another known header in
-  front, slowly: a photo encrypted so is as random as before and still starts as
-  something known. Done all at once it is a rewrite of random files, and caught.
+- **Encryption that keeps a file's header**, or puts another of its family's in
+  front, slowly: a photo encrypted so is as random as before and still starts as a
+  photo. Done all at once it is a rewrite of random files, and caught.
 
 ## How it was checked
 
@@ -210,8 +210,8 @@ attacker's), and the canaries touched.
 - A mass change of 400 files rewritten: suspect; 400 files added: clean.
 - 80 random files rewritten at once with other random contents: infected; 15:
   clean. 60 random files renamed and encrypted: infected, the same way.
-- Six photos that no longer start as JPEGs: infected by format-lost; ten saved
-  again, or converted to WebP: clean. Two photos an hour: infected by the burn within twelve hours.
+- Six photos that no longer start as JPEGs, or that now start as zips: infected by
+  format-lost; ten saved again, or converted to WebP: clean. Two photos an hour: infected by the burn within twelve hours.
 - Photos replaced by copies their size, with new photos beside them: no
   delete-and-write. Token files left where documents were, with the ciphertext
   under random names beside them: infected by delete-and-write.

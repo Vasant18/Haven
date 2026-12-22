@@ -805,7 +805,7 @@ func TestPhotosThatLoseTheirFormatAreCaught(t *testing.T) {
 	for i := range 30 {
 		f[fmt.Sprintf("album/img-%02d.jpg", i)] = jpeg(uint64(7700+i), 50<<10)
 	}
-	w := newWorld(t, f)
+	w := newWorld(t, maps.Clone(f))
 	w.snap()
 	w.warm(Learn + 1)
 	for i, p := range w.matching("album/")[:10] {
@@ -821,8 +821,19 @@ func TestPhotosThatLoseTheirFormatAreCaught(t *testing.T) {
 	if !slices.ContainsFunc(ev.Files, func(m Measured) bool { return m.FormatLost && m.OldFormat == "jpeg" }) {
 		t.Error("no file measured as having lost its format")
 	}
-	// Photos converted to another kind are not lost.
-	w = newWorld(t, f)
+	// Encrypted photos behind a zip's signature have lost theirs.
+	w = newWorld(t, maps.Clone(f))
+	w.snap()
+	w.warm(Learn + 1)
+	for i, p := range w.matching("album/")[:6] {
+		b := random(uint64(7500+i), 40<<10)
+		copy(b, []byte("PK\x03\x04\x14\x00"))
+		w.files[p] = b
+	}
+	v, _ = w.snap()
+	want(t, v, entry.Infected, "format-lost")
+	// Photos converted to another kind of photo are not lost.
+	w = newWorld(t, maps.Clone(f))
 	w.snap()
 	w.warm(Learn + 1)
 	for i, p := range w.matching("album/")[:10] {
