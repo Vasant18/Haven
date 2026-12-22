@@ -1,0 +1,225 @@
+// Command haven-server is Haven's control plane.
+//
+//	haven-server init -dir DIR
+//	haven-server host add -dir DIR NAME
+//	haven-server asset put -dir DIR FILE.json
+//	haven-server asset list -dir DIR
+//	haven-server run -dir DIR [-listen 127.0.0.1:17800]
+//	haven-server ledger -dir DIR [-verify] ASSET
+//
+// The ARK cluster is ARK_META (its metadata replicas, as url,...) and ARK_TOKEN,
+// as for ARK's own command.
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/Vasant18/haven/asset"
+	"github.com/Vasant18/haven/cluster"
+	"github.com/Vasant18/haven/ledger"
+	"github.com/Vasant18/haven/server"
+)
+
+const usage = `usage:
+  haven-server init -dir DIR
+  haven-server host add -dir DIR NAME
+  haven-server asset put -dir DIR FILE.json   (- for standard input)
+  haven-server asset list -dir DIR
+  haven-server run -dir DIR [-listen ADDR] [-poll 5s]
+  haven-server ledger -dir DIR [-verify] ASSET   an asset's ledger, read from ARK
+`
+
+func main() {
+	log.SetFlags(log.LstdFlags | log.Lmsgprefix)
+	log.SetPrefix("haven-server: ")
+	if len(os.Args) < 2 {
+		fmt.Fprint(os.Stderr, usage)
+		os.Exit(2)
+	}
+	args := os.Args[1:]
+	cmd := args[0]
+	if (cmd == "host" || cmd == "asset") && len(args) > 1 {
+		cmd, args = cmd+" "+args[1], args[1:]
+	}
+	fs := flag.NewFlagSet(cmd, flag.ExitOnError)
+	dir := fs.String("dir", "", "the control plane's directory")
+	listen := fs.String("listen", "127.0.0.1:17800", "the address to serve the agents on")
+	poll := fs.Duration("poll", 5*time.Second, "how often to read the catalog and the registry")
+	verify := fs.Bool("verify", false, "read every piece of evidence, and check it")
+	fs.Parse(args[1:])
+	if *dir == "" {
+		log.Fatal("-dir is needed")
+	}
+	var err error
+	switch cmd {
+	case "init":
+		err = server.Init(*dir)
+		if err == nil {
+			fmt.Printf("a control plane in %s\n", *dir)
+		}
+	case "host add":
+		if fs.NArg() != 1 {
+			log.Fatal("host add NAME")
+		}
+		var tok string
+		if tok, err = server.AddHost(*dir, fs.Arg(0)); err == nil {
+			fmt.Println(tok)
+		}
+	case "asset put":
+		if fs.NArg() != 1 {
+			log.Fatal("asset put FILE.json")
+		}
+		err = putAsset(*dir, fs.Arg(0))
+	case "asset list":
+		err = listAssets(*dir)
+	case "run":
+		err = run(*dir, *listen, *poll)
+	case "ledger":
+		if fs.NArg() != 1 {
+			log.Fatal("ledger ASSET")
+		}
+		err = showLedger(fs.Arg(0), *verify)
+	default:
+		fmt.Fprint(os.Stderr, usage)
+		os.Exit(2)
+	}
+	if err != nil {
+		log.Fatal(err)
+	}
+}
+
+func registry(dir string) (*asset.Registry, error) {
+	return asset.OpenRegistry(filepath.Join(dir, "assets"))
+}
+
+func putAsset(dir, file string) error {
+	var b []byte
+	var err error
+	if file == "-" {
+		b, err = io.ReadAll(io.LimitReader(os.Stdin, 1<<20))
+	} else {
+		b, err = os.ReadFile(file)
+	}
+	if err != nil {
+		return err
+	}
+	a, err := asset.Decode(b)
+	if err != nil {
+		return err
+	}
+	reg, err := registry(dir)
+	if err != nil {
+		return err
+	}
+	a, err = reg.Put(a)
+	if err != nil {
+		return err
+	}
+	out, _ := json.MarshalIndent(a, "", "  ")
+	fmt.Printf("%s\n", out)
+	return nil
+}
+
+func listAssets(dir string) error {
+	reg, err := registry(dir)
+	if err != nil {
+		return err
+	}
+	for _, a := range reg.List() {
+		fmt.Printf("%-24s %-16s every %-8v %s\n", a.Name, a.Host, a.Policy.Every, a.Path)
+	}
+	return nil
+}
+
+func arkConn() (*cluster.Conn, error) {
+	urls, token := os.Getenv("ARK_META"), os.Getenv("ARK_TOKEN")
+	if urls == "" || token == "" {
+		return nil, errors.New("ARK_META and ARK_TOKEN say where the ARK cluster is")
+	}
+	return cluster.Dial(strings.Split(urls, ","), token), nil
+}
+
+func run(dir, listen string, poll time.Duration) error {
+	conn, err := arkConn()
+	if err != nil {
+		return err
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	s, err := server.Open(ctx, server.Config{Dir: dir, Conn: conn, Poll: poll})
+	if err != nil {
+		return err
+	}
+	ln, err := net.Listen("tcp", listen)
+	if err != nil {
+		return err
+	}
+	hs := &http.Server{Handler: s.Handler(), ReadHeaderTimeout: 10 * time.Second}
+	go func() {
+		<-ctx.Done()
+		sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		hs.Shutdown(sctx)
+	}()
+	go s.Run(ctx)
+	log.Printf("serving agents on %s", ln.Addr())
+	if err := hs.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	return nil
+}
+
+// showLedger prints an asset's ledger as ARK has it, one record a line. It changes
+// nothing.
+func showLedger(name string, verify bool) error {
+	if err := asset.CheckName(name); err != nil {
+		return err
+	}
+	conn, err := arkConn()
+	if err != nil {
+		return err
+	}
+	ctx := context.Background()
+	b, err := ledger.NewARK(ctx, conn, asset.LedgerSet(name), ledger.ARKOptions{ReadOnly: true})
+	if err != nil {
+		return err
+	}
+	l, err := ledger.Open(ctx, b, name)
+	if err != nil {
+		return err
+	}
+	for _, r := range l.Records() {
+		var ev []string
+		for _, e := range r.Evidence {
+			ev = append(ev, fmt.Sprintf("%s (%d bytes)", e.Name, e.Size))
+		}
+		extra := ""
+		if len(ev) > 0 {
+			extra = "  + " + strings.Join(ev, ", ")
+		}
+		fmt.Printf("%5d  %s  %-9s %s%s\n", r.Seq, r.At.Format(time.RFC3339), r.Kind, r.Body, extra)
+	}
+	fmt.Printf("head %s, %d records\n", l.Head(), l.Len())
+	if verify {
+		v, err := l.Verify(ctx)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("verified: %d records, %d pieces of evidence\n", v.Records, v.Evidence)
+	}
+	return nil
+}
