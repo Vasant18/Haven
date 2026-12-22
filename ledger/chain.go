@@ -1,6 +1,7 @@
 package ledger
 
 import (
+	"crypto/ed25519"
 	"errors"
 	"fmt"
 	"slices"
@@ -14,19 +15,28 @@ import (
 var ErrForked = errors.New("ledger: the chain has forked")
 
 // Chain is a ledger's records, checked: numbered from one without a gap, each
-// naming the hash of the one before, in time order, all of one asset.
+// naming the hash of the one before, in time order, all of one asset, each signed
+// by the control plane's key.
 type Chain struct {
 	asset  string
+	key    Key
 	recs   []Record
 	hashes []Hash
 }
 
+// Key is the control plane's key pair: Public checks every record, Private signs
+// new ones. A chain without Private can be read, not added to.
+type Key struct {
+	Public  ed25519.PublicKey
+	Private ed25519.PrivateKey
+}
+
 // NewChain is an empty chain for an asset.
-func NewChain(asset string) *Chain { return &Chain{asset: asset} }
+func NewChain(asset string, key Key) *Chain { return &Chain{asset: asset, key: key} }
 
 // Load replaces the chain with lines, which must be the records 1, 2, ... in order.
 func (c *Chain) Load(lines [][]byte) error {
-	next := &Chain{asset: c.asset}
+	next := &Chain{asset: c.asset, key: c.key}
 	for i, line := range lines {
 		r, err := Parse(line)
 		if err != nil {
@@ -44,6 +54,9 @@ func (c *Chain) Load(lines [][]byte) error {
 
 // fits says whether r can be the next record.
 func (c *Chain) fits(r Record) error {
+	if err := Verify(r, c.key.Public); err != nil {
+		return err
+	}
 	if r.Asset != c.asset {
 		return fmt.Errorf("record %d is of asset %q, the ledger is %q's", r.Seq, r.Asset, c.asset)
 	}
@@ -76,6 +89,13 @@ func (c *Chain) Next(r Record, now time.Time) (Record, []byte, Hash, error) {
 		if n := len(c.recs); n > 0 && r.At.Before(c.recs[n-1].At) {
 			r.At = c.recs[n-1].At
 		}
+	}
+	if c.key.Private == nil {
+		return r, nil, Hash{}, errors.New("ledger: opened without the key to sign with")
+	}
+	r, err := Signed(r, c.key.Private)
+	if err != nil {
+		return r, nil, Hash{}, err
 	}
 	if err := c.fits(r); err != nil {
 		return r, nil, Hash{}, err

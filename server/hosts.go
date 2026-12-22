@@ -1,6 +1,7 @@
 package server
 
 import (
+	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/Vasant18/haven/asset"
 	"github.com/Vasant18/haven/canary"
+	"github.com/Vasant18/haven/ledger"
 )
 
 // The control plane's directory.
@@ -22,6 +24,10 @@ const (
 	assetsDir  = "assets"
 	hostsFile  = "hosts.json"
 	canaryFile = "canary.key"
+	// ledgerKey is the Ed25519 seed every ledger record is signed with, and
+	// ledgerPub its public key in hex, for whoever reads a ledger.
+	ledgerKey = "ledger.key"
+	ledgerPub = "ledger.pub"
 )
 
 type hostsDoc struct {
@@ -43,7 +49,42 @@ func Init(dir string) error {
 	if err := writeNew(filepath.Join(dir, canaryFile), secret); err != nil {
 		return err
 	}
+	pub, priv, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		return err
+	}
+	if err := writeNew(filepath.Join(dir, ledgerKey), priv.Seed()); err != nil {
+		return err
+	}
+	if err := writeNew(filepath.Join(dir, ledgerPub), []byte(hex.EncodeToString(pub)+"\n")); err != nil {
+		return err
+	}
 	return saveHosts(dir, hostsDoc{Hosts: map[string]string{}})
+}
+
+// LedgerKey is the control plane's key pair for its ledgers, from its directory.
+// With private false, only the public key is read.
+func LedgerKey(dir string, private bool) (ledger.Key, error) {
+	if private {
+		seed, err := os.ReadFile(filepath.Join(dir, ledgerKey))
+		if err != nil {
+			return ledger.Key{}, err
+		}
+		if len(seed) != ed25519.SeedSize {
+			return ledger.Key{}, fmt.Errorf("%s is not an Ed25519 seed", ledgerKey)
+		}
+		priv := ed25519.NewKeyFromSeed(seed)
+		return ledger.Key{Public: priv.Public().(ed25519.PublicKey), Private: priv}, nil
+	}
+	b, err := os.ReadFile(filepath.Join(dir, ledgerPub))
+	if err != nil {
+		return ledger.Key{}, err
+	}
+	pub, err := hex.DecodeString(strings.TrimSpace(string(b)))
+	if err != nil || len(pub) != ed25519.PublicKeySize {
+		return ledger.Key{}, fmt.Errorf("%s is not an Ed25519 public key in hex", ledgerPub)
+	}
+	return ledger.Key{Public: pub}, nil
 }
 
 // AddHost registers a host and returns its token, which is shown once: the control

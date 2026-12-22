@@ -11,6 +11,7 @@ package ledger
 
 import (
 	"bytes"
+	"crypto/ed25519"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -69,6 +70,9 @@ type Record struct {
 	Body json.RawMessage `json:"body"`
 	// Evidence names the blobs kept with the record, sorted by name.
 	Evidence []Ref `json:"evidence,omitempty"`
+	// Sig is the control plane's Ed25519 signature of the record's line without
+	// it (see Signed).
+	Sig []byte `json:"sig,omitempty"`
 }
 
 // Ref names one piece of evidence.
@@ -165,6 +169,45 @@ func (r Record) check() error {
 func checkEvidenceName(s string) error {
 	if err := asset.CheckName(s); err != nil {
 		return fmt.Errorf("evidence: %w", err)
+	}
+	return nil
+}
+
+// signedText is what a record's signature covers: its line without the signature,
+// under a label that keeps it from meaning anything anywhere else.
+func signedText(r Record) ([]byte, error) {
+	r.Sig = nil
+	line, err := Encode(r)
+	if err != nil {
+		return nil, err
+	}
+	return append([]byte("haven ledger record\x00"), line...), nil
+}
+
+// Signed is r signed with key.
+func Signed(r Record, key ed25519.PrivateKey) (Record, error) {
+	text, err := signedText(r)
+	if err != nil {
+		return r, err
+	}
+	r.Sig = ed25519.Sign(key, text)
+	return r, nil
+}
+
+// ErrSignature is a record that is not signed by the ledger's key.
+var ErrSignature = errors.New("ledger: a record not signed by the control plane's key")
+
+// Verify checks r's signature against the control plane's public key.
+func Verify(r Record, pub ed25519.PublicKey) error {
+	if len(r.Sig) != ed25519.SignatureSize {
+		return fmt.Errorf("record %d: %w", r.Seq, ErrSignature)
+	}
+	text, err := signedText(r)
+	if err != nil {
+		return err
+	}
+	if !ed25519.Verify(pub, text, r.Sig) {
+		return fmt.Errorf("record %d: %w", r.Seq, ErrSignature)
 	}
 	return nil
 }

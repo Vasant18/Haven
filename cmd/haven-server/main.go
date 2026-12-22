@@ -69,7 +69,8 @@ func main() {
 	case "init":
 		err = server.Init(*dir)
 		if err == nil {
-			fmt.Printf("a control plane in %s\n", *dir)
+			key, _ := server.LedgerKey(*dir, false)
+			fmt.Printf("a control plane in %s; its ledgers are signed by %x\n", *dir, key.Public)
 		}
 	case "host add":
 		if fs.NArg() != 1 {
@@ -92,7 +93,7 @@ func main() {
 		if fs.NArg() != 1 {
 			log.Fatal("ledger ASSET")
 		}
-		err = showLedger(fs.Arg(0), *verify)
+		err = showLedger(*dir, fs.Arg(0), *verify)
 	default:
 		fmt.Fprint(os.Stderr, usage)
 		os.Exit(2)
@@ -185,7 +186,7 @@ func run(dir, listen string, poll time.Duration) error {
 
 // showLedger prints an asset's ledger as ARK has it, one record a line. It changes
 // nothing.
-func showLedger(name string, verify bool) error {
+func showLedger(dir, name string, verify bool) error {
 	if err := asset.CheckName(name); err != nil {
 		return err
 	}
@@ -198,7 +199,11 @@ func showLedger(name string, verify bool) error {
 	if err != nil {
 		return err
 	}
-	l, err := ledger.Open(ctx, b, name)
+	key, err := server.LedgerKey(dir, false)
+	if err != nil {
+		return err
+	}
+	l, err := ledger.Open(ctx, b, name, key)
 	if err != nil {
 		return err
 	}

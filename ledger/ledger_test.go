@@ -3,6 +3,7 @@ package ledger
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -14,6 +15,11 @@ import (
 
 var ctx = context.Background()
 
+var key = func() Key {
+	pub, priv, _ := ed25519.GenerateKey(nil)
+	return Key{Public: pub, Private: priv}
+}()
+
 func must(t testing.TB, err error) {
 	t.Helper()
 	if err != nil {
@@ -23,7 +29,7 @@ func must(t testing.TB, err error) {
 
 func open(t *testing.T, b Backend, asset string) *Ledger {
 	t.Helper()
-	l, err := Open(ctx, b, asset)
+	l, err := Open(ctx, b, asset, key)
 	must(t, err)
 	return l
 }
@@ -135,7 +141,7 @@ func TestAForkIsRefused(t *testing.T) {
 	fill(t, l, 3)
 	// A second writer, with the ledger as it was at two records, commits its own
 	// third record at the same moment as the first's.
-	other := NewChain("files")
+	other := NewChain("files", key)
 	var lines [][]byte
 	for _, s := range m.stored[:2] {
 		lines = append(lines, s.Line)
@@ -147,7 +153,7 @@ func TestAForkIsRefused(t *testing.T) {
 		t.Fatal(r.Seq)
 	}
 	m.Inject(3, line, nil)
-	if _, err := Open(ctx, m, "files"); !errors.Is(err, ErrForked) {
+	if _, err := Open(ctx, m, "files", key); !errors.Is(err, ErrForked) {
 		t.Fatalf("a forked ledger opened: %v", err)
 	}
 	if err := l.Refresh(ctx); !errors.Is(err, ErrForked) {
@@ -158,7 +164,7 @@ func TestAForkIsRefused(t *testing.T) {
 	l2 := open(t, m2, "files")
 	fill(t, l2, 3)
 	m2.Inject(3, m2.stored[2].Line, map[string][]byte{"sample.bin": bytes.Repeat([]byte{0xa5}, 5000), "report.json": []byte(`{"files":3}`), "empty": {}})
-	if _, err := Open(ctx, m2, "files"); err != nil {
+	if _, err := Open(ctx, m2, "files", key); err != nil {
 		t.Fatalf("a record kept twice: %v", err)
 	}
 }
@@ -204,26 +210,73 @@ func TestALedgerWithAGapOrAChangedRecordIsRefused(t *testing.T) {
 			m := &Memory{}
 			fill(t, open(t, m, "files"), 4)
 			change(m)
-			if _, err := Open(ctx, m, "files"); err == nil {
+			if _, err := Open(ctx, m, "files", key); err == nil {
 				t.Fatal("opened")
 			}
 		})
 	}
 }
 
-// The last record has nothing after it to vouch for it: that is what the head is
-// for, and why it is worth anchoring somewhere else.
-func TestTheHeadShowsAChangeToTheLastRecord(t *testing.T) {
+// Nothing after the last record vouches for it, but its signature does: changed,
+// it is refused like any other.
+func TestAChangeToTheLastRecordIsRefused(t *testing.T) {
 	m := &Memory{}
 	l := open(t, m, "files")
 	fill(t, l, 4)
-	head := l.Head()
 	m.stored[3].Line = bytes.Replace(m.stored[3].Line, []byte(`"score":0.3`), []byte(`"score":0.1`), 1)
-	if open(t, m, "files").Head() == head {
-		t.Fatal("the head did not change")
+	if _, err := Open(ctx, m, "files", key); !errors.Is(err, ErrSignature) {
+		t.Fatalf("a changed last record: %v", err)
 	}
-	if err := l.Refresh(ctx); !errors.Is(err, ErrForked) {
-		t.Fatalf("a refresh took the changed last record: %v", err)
+	if err := l.Refresh(ctx); err == nil {
+		t.Fatal("a refresh took the changed last record")
+	}
+}
+
+// Every record is signed by the control plane's key: one added by anyone else,
+// however well it fits the chain, stops the ledger; and a ledger opened without the
+// private key can be read and not added to.
+func TestRecordsMustBeSignedByTheControlPlane(t *testing.T) {
+	m := &Memory{}
+	l := open(t, m, "files")
+	fill(t, l, 2)
+	_, other, _ := ed25519.GenerateKey(nil)
+	forged := NewChain("files", Key{Public: key.Public, Private: other})
+	var lines [][]byte
+	for _, s := range m.stored {
+		lines = append(lines, s.Line)
+	}
+	must(t, forged.Load(lines))
+	if _, _, _, err := forged.Next(Record{Kind: KindApproval, Body: []byte(`{"approved":true}`)}, time.Now()); !errors.Is(err, ErrSignature) {
+		t.Fatalf("a chain signed a record with another key: %v", err)
+	}
+	// Signed by another key, with the right number and the right hash before it.
+	_, h2, _ := l.Get(2)
+	r, err := Signed(Record{Seq: 3, Prev: h2, At: time.Now().UTC(), Asset: "files", Kind: KindApproval, Body: []byte(`{"approved":true}`)}, other)
+	must(t, err)
+	line, err := Encode(r)
+	must(t, err)
+	m.Inject(3, line, nil)
+	if _, err := Open(ctx, m, "files", key); !errors.Is(err, ErrSignature) {
+		t.Fatalf("a record signed by another key: %v", err)
+	}
+	// Not signed at all.
+	r.Sig = nil
+	line, _ = Encode(r)
+	m.stored[2].Line = line
+	if _, err := Open(ctx, m, "files", key); !errors.Is(err, ErrSignature) {
+		t.Fatalf("a record not signed: %v", err)
+	}
+	m.stored = m.stored[:2]
+	reader, err := Open(ctx, m, "files", Key{Public: key.Public})
+	must(t, err)
+	if reader.Len() != 2 {
+		t.Fatal(reader.Len())
+	}
+	if _, _, err := reader.Append(ctx, KindNote, map[string]string{}, nil); err == nil {
+		t.Error("appended without the private key")
+	}
+	if _, err := Open(ctx, m, "files", Key{}); err == nil {
+		t.Error("opened without any key")
 	}
 }
 
@@ -330,12 +383,12 @@ func TestAnHTMLCharacterInABodyIsKeptCanonically(t *testing.T) {
 func TestALedgerIsOneAssetsAndInTimeOrder(t *testing.T) {
 	m := &Memory{}
 	fill(t, open(t, m, "files"), 3)
-	if _, err := Open(ctx, m, "photos"); err == nil {
+	if _, err := Open(ctx, m, "photos", key); err == nil {
 		t.Error("the ledger of files opened as the ledger of photos")
 	}
 
 	// A record dated before the one it follows, chained correctly.
-	c := NewChain("files")
+	c := NewChain("files", key)
 	t0 := time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC)
 	r1, l1, h1, err := c.Next(Record{Kind: KindNote, Body: []byte(`{}`)}, t0)
 	must(t, err)
@@ -343,10 +396,11 @@ func TestALedgerIsOneAssetsAndInTimeOrder(t *testing.T) {
 	if _, _, _, err := c.Next(Record{Kind: KindNote, Body: []byte(`{}`), At: t0.Add(-time.Minute)}, t0); err == nil {
 		t.Error("Next took a record dated before the last")
 	}
-	back := Record{Seq: 2, Prev: h1, At: t0.Add(-time.Minute), Asset: "files", Kind: KindNote, Body: []byte(`{}`)}
+	back, err := Signed(Record{Seq: 2, Prev: h1, At: t0.Add(-time.Minute), Asset: "files", Kind: KindNote, Body: []byte(`{}`)}, key.Private)
+	must(t, err)
 	l2, err := Encode(back)
 	must(t, err)
-	if err := NewChain("files").Load([][]byte{l1, l2}); err == nil {
+	if err := NewChain("files", key).Load([][]byte{l1, l2}); err == nil {
 		t.Error("a chain going back in time was loaded")
 	}
 	if _, err := Encode(Record{Seq: 1, At: time.Now().In(time.FixedZone("IST", 19800)), Asset: "files", Kind: KindNote, Body: []byte(`{}`)}); err == nil {
@@ -358,7 +412,7 @@ func TestARecordKeptTwiceWithDifferentEvidenceIsRefused(t *testing.T) {
 	m := &Memory{}
 	fill(t, open(t, m, "files"), 3)
 	m.Inject(3, m.stored[2].Line, map[string][]byte{"sample.bin": []byte("something else")})
-	if _, err := Open(ctx, m, "files"); err == nil || !strings.Contains(err.Error(), "kept twice with different evidence") {
+	if _, err := Open(ctx, m, "files", key); err == nil || !strings.Contains(err.Error(), "kept twice with different evidence") {
 		t.Fatalf("%v", err)
 	}
 }

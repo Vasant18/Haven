@@ -4,7 +4,8 @@
 //
 // The control plane believes ARK, not the agents. A snapshot is recorded because
 // it is in the catalog, whoever committed it; an agent's report is kept as a hint
-// beside it; the canaries planted are found in the snapshot's manifest.
+// beside it; the canaries planted are found in the snapshot's manifest. Every
+// ledger record is signed with the control plane's key.
 package server
 
 import (
@@ -63,6 +64,7 @@ type Config struct {
 type Server struct {
 	cfg    Config
 	secret []byte
+	key    ledger.Key
 
 	mu     sync.Mutex
 	assets map[string]*tracked
@@ -119,7 +121,11 @@ func Open(ctx context.Context, cfg Config) (*Server, error) {
 	if len(secret) != canary.SecretSize {
 		return nil, fmt.Errorf("%s is not %d bytes", canaryFile, canary.SecretSize)
 	}
-	s := &Server{cfg: cfg, secret: secret, assets: map[string]*tracked{}}
+	key, err := LedgerKey(cfg.Dir, true)
+	if err != nil {
+		return nil, err
+	}
+	s := &Server{cfg: cfg, secret: secret, key: key, assets: map[string]*tracked{}}
 	if err := s.reload(ctx); err != nil {
 		return nil, err
 	}
@@ -179,7 +185,7 @@ func (s *Server) setUp(ctx context.Context, a asset.Asset) error {
 	if err != nil {
 		return err
 	}
-	l, err := ledger.Open(ctx, b, a.Name)
+	l, err := ledger.Open(ctx, b, a.Name, s.key)
 	if err != nil {
 		return err
 	}

@@ -2,6 +2,7 @@ package ledger
 
 import (
 	"context"
+	"crypto/ed25519"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -45,6 +46,7 @@ type Backend interface {
 type Ledger struct {
 	b     Backend
 	asset string
+	key   Key
 	// Now is the clock records are dated by.
 	Now func() time.Time
 
@@ -55,8 +57,11 @@ type Ledger struct {
 // Open reads an asset's ledger from b and checks it: every record in its place,
 // the chain whole and unforked, and the evidence each record names kept with it
 // and nothing else.
-func Open(ctx context.Context, b Backend, asset string) (*Ledger, error) {
-	l := &Ledger{b: b, asset: asset, Now: time.Now, chain: NewChain(asset)}
+func Open(ctx context.Context, b Backend, asset string, key Key) (*Ledger, error) {
+	if len(key.Public) != ed25519.PublicKeySize {
+		return nil, errors.New("ledger: a ledger needs the control plane's public key")
+	}
+	l := &Ledger{b: b, asset: asset, key: key, Now: time.Now, chain: NewChain(asset, key)}
 	if err := l.Refresh(ctx); err != nil {
 		return nil, err
 	}
@@ -69,7 +74,7 @@ func (l *Ledger) Refresh(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("ledger %s: %w", l.b.Describe(), err)
 	}
-	chain, err := check(l.asset, stored)
+	chain, err := check(l.asset, l.key, stored)
 	if err != nil {
 		return fmt.Errorf("ledger %s: %w", l.b.Describe(), err)
 	}
@@ -84,7 +89,7 @@ func (l *Ledger) Refresh(ctx context.Context) error {
 	return nil
 }
 
-func check(asset string, stored []Stored) (*Chain, error) {
+func check(asset string, key Key, stored []Stored) (*Chain, error) {
 	bySeq := map[int64]Stored{}
 	for _, s := range stored {
 		if s.Seq < 1 {
@@ -109,7 +114,7 @@ func check(asset string, stored []Stored) (*Chain, error) {
 		}
 		lines = append(lines, s.Line)
 	}
-	chain := NewChain(asset)
+	chain := NewChain(asset, key)
 	if err := chain.Load(lines); err != nil {
 		return nil, err
 	}

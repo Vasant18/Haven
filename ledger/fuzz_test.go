@@ -10,7 +10,7 @@ import (
 // Whatever a line holds, Parse either refuses it or returns a record that encodes
 // back to exactly that line.
 func FuzzParse(f *testing.F) {
-	l, _ := Open(ctx, &Memory{}, "files")
+	l, _ := Open(ctx, &Memory{}, "files", key)
 	for i := range 3 {
 		var ev map[string][]byte
 		if i == 2 {

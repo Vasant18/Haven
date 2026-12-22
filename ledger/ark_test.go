@@ -126,7 +126,7 @@ func TestASecondWriterOnARKIsTurnedAwayAndARaceIsAFork(t *testing.T) {
 	_, err = c.Conn().Commit(ctx, asset.LedgerSet("files")+"/tail", []manifest.Entry{{Path: recordPath(r.Seq), Kind: manifest.File, Mode: 0o400, Size: int64(len(line)), Chunks: []chunk.Hash{lh}}},
 		map[chunk.Hash][]byte{lh: line}, int(r.Seq), int64(len(line)))
 	must(t, err)
-	if _, err := Open(ctx, mustARK(t, c, "files"), "files"); !errors.Is(err, ErrForked) {
+	if _, err := Open(ctx, mustARK(t, c, "files"), "files", key); !errors.Is(err, ErrForked) {
 		t.Fatalf("a forked ledger opened: %v", err)
 	}
 	if err := a.Refresh(ctx); !errors.Is(err, ErrForked) {
@@ -217,7 +217,7 @@ func TestForeignBackupsInTheLedgersSetAreRefused(t *testing.T) {
 				_, err := c.Conn().Commit(ctx, set, cm.entries, cm.data, cm.files, 1)
 				must(t, err)
 			}
-			_, err := Open(ctx, mustARK(t, c, "files"), "files")
+			_, err := Open(ctx, mustARK(t, c, "files"), "files", key)
 			if err == nil || !strings.Contains(err.Error(), cm.why) {
 				t.Fatalf("opened, or refused for another reason than %q: %v", cm.why, err)
 			}
@@ -311,7 +311,7 @@ func TestATailRecordForgottenTooSoonStopsTheLedger(t *testing.T) {
 			must(t, c.Meta.Forget(ctx, bk.Set, bk.ID))
 		}
 	}
-	if _, err := Open(ctx, mustARK(t, c, "files"), "files"); err == nil || !strings.Contains(err.Error(), "not whole") {
+	if _, err := Open(ctx, mustARK(t, c, "files"), "files", key); err == nil || !strings.Contains(err.Error(), "not whole") {
 		t.Fatalf("%v", err)
 	}
 }
