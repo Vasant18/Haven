@@ -83,6 +83,9 @@ type Report struct {
 	Asset    string     `json:"asset"`
 	Host     string     `json:"host"`
 	Snapshot chunk.Hash `json:"snapshot"`
+	// Previous is the snapshot the changes are counted against: the agent's last
+	// committed one. Zero for the first.
+	Previous chunk.Hash `json:"previous,omitzero"`
 	Started  time.Time  `json:"started"`
 	Finished time.Time  `json:"finished"`
 	Files    int        `json:"files"`
@@ -150,7 +153,9 @@ type cacheFile struct {
 	Asset string `json:"asset"`
 	Path  string `json:"path"`
 	// Count is how many snapshots this cache has seen.
-	Count int               `json:"count"`
+	Count int `json:"count"`
+	// Last is the last snapshot committed.
+	Last  chunk.Hash        `json:"last,omitzero"`
 	Files map[string]cached `json:"files"`
 }
 
@@ -200,12 +205,12 @@ func Build(ctx context.Context, o Options, cs client.Chunks) (Result, error) {
 	}
 	id := chunk.Sum(raw)
 	rep := w.report(prev.Count == 0 && len(prev.Files) == 0)
-	rep.Asset, rep.Host, rep.Snapshot = a.Name, o.Host, id
+	rep.Asset, rep.Host, rep.Snapshot, rep.Previous = a.Name, o.Host, id, prev.Last
 	rep.Started, rep.Finished = started, o.Now().UTC()
 	rep.FullRead, rep.Planted = full, planted
 	return Result{ID: id, Manifest: raw, Files: w.files, Bytes: w.bytes, Report: rep, Read: w.read, Reused: w.reused,
 		Sent: w.up.sent, SentBytes: w.up.sentBytes,
-		cachePath: cachePath, cache: cacheFile{Asset: a.Name, Path: a.Path, Count: prev.Count + 1, Files: w.now}}, nil
+		cachePath: cachePath, cache: cacheFile{Asset: a.Name, Path: a.Path, Count: prev.Count + 1, Last: id, Files: w.now}}, nil
 }
 
 // Take snapshots the asset and commits it to its set, holding the cluster's token
@@ -438,8 +443,10 @@ func (w *walk) report(first bool) Report {
 			added = append(added, rel)
 		}
 	}
+	// A file excluded since is gone from the snapshot, and is counted as ARK will see
+	// it: deleted.
 	for rel := range w.prev {
-		if _, ok := w.now[rel]; !ok && !w.excluded(rel) {
+		if _, ok := w.now[rel]; !ok {
 			deleted = append(deleted, rel)
 		}
 	}

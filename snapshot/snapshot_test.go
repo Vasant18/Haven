@@ -135,7 +135,7 @@ func TestAnUnchangedTreeComesFromTheCache(t *testing.T) {
 	if second.Read != 0 || second.Reused != 5 || second.Sent != 0 || second.ID != first.ID {
 		t.Errorf("read %d, reused %d, sent %d, same id %v", second.Read, second.Reused, second.Sent, second.ID == first.ID)
 	}
-	if second.Report.First || len(second.Report.Changes) != 0 || second.Report.FullRead {
+	if second.Report.First || len(second.Report.Changes) != 0 || second.Report.FullRead || second.Report.Previous != first.ID || !first.Report.Previous.IsZero() {
 		t.Errorf("%+v", second.Report)
 	}
 	// Every FullEvery-th snapshot reads everything.
@@ -268,10 +268,11 @@ func TestExclusionsLinksAndTheAgentsOwnDirectoryAreLeftOut(t *testing.T) {
 	if _, err := Take(ctx, Options{Asset: f.a, State: filepath.Dir(f.dir)}, f.c.Conn()); err == nil {
 		t.Error("an asset inside the agent's directory was snapshotted")
 	}
-	// Exclusions added later are not reported as deletions.
+	// A file excluded since is gone from the snapshot, and reported deleted, as the
+	// control plane will see it in ARK.
 	f.a.Policy.Exclude = append(f.a.Policy.Exclude, "photos")
 	r2 := f.take(t, Options{State: own})
-	if r2.Report.Deleted != 0 {
+	if r2.Report.Deleted != 1 || r2.Report.Changes[0].Path != "photos/cat.jpg" {
 		t.Errorf("%+v", r2.Report.Changes)
 	}
 }
