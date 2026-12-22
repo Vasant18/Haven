@@ -24,7 +24,7 @@ ends, pass or fail.
 
 ```
 go test ./...          # about half a minute
-go test -race ./...    # slower; before committing
+go test -race ./...    # about a minute and a half; before committing
 go test ./ledger -run '^$' -fuzz FuzzParse -fuzztime 30s
 ```
 
@@ -33,4 +33,5 @@ go test ./ledger -run '^$' -fuzz FuzzParse -fuzztime 30s
 - `scripts/schedule.sh`: three ARK nodes, a control plane and an agent, from the
   real binaries; an asset snapshotted every minute, its ledger read back, the
   latest snapshot restored and compared with `diff -r`, the control plane
-  restarted. About seventy seconds.
+  restarted, and a canary encrypted on the host to see the next snapshot judged
+  infected. About two and a half minutes.

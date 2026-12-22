@@ -131,14 +131,20 @@ files.
 | canary | a canary touched |
 | note | new files that read like a demand, in many directories |
 | burn | a rate of change, over several snapshots, that no single snapshot shows |
-| timestamps | mtimes set back, or all set alike |
+| mass-change | far more files changed than ever before (worth a look, never an attack alone) |
+| report | the agent's report disagreeing with what ARK holds |
+
+A timestamps rule (times set back, or all set alike) was planned and is not there:
+ARK's manifests keep no modification times, and the agent's word is a hint.
 
 **Baselines.** For each asset the analyzer keeps, from its own clean history, what
 a normal snapshot looks like: how many files change, how much, which kinds, at
 which hours. A rule's threshold is set against that, not an absolute, so a build
 server that rewrites 5,000 files a night and a laptop that changes three are both
 judged by their own habits. A snapshot that fires a rule does not teach the
-baseline.
+baseline, and once an attack is seen, neither does the day that led up to it. A new
+asset learns for its first dozen snapshots, during which only the rules that need
+no baseline (canary, note, report) can call it infected.
 
 **Verdicts.** `clean`, `suspect` (a score that a person should look at; kept and
 locked), `infected` (a score above the line, or a canary). A verdict is a ledger
