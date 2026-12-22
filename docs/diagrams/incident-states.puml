@@ -1,0 +1,30 @@
+@startuml incident-states
+title A snapshot's verdict, and an incident's life
+skinparam shadowing false
+skinparam defaultFontName Helvetica
+
+state "Snapshot verdict" as V {
+  [*] --> Pending : committed
+  Pending --> Clean : score below the line,\nno canary
+  Pending --> Suspect : score worth a look
+  Pending --> Infected : score above the line,\nor a canary
+  Suspect --> Infected : more evidence
+  Suspect --> Clean : a person clears it,\nwith a reason (a record)
+  Infected --> [*]
+  Clean --> [*]
+}
+
+state "Incident" as I {
+  [*] --> Open : first non-clean verdict
+  Open --> Analysed : onset and clean point named
+  Analysed --> Planned : plan made (base + overlays)
+  Planned --> Approved : a person approves
+  Planned --> Planned : plan changed, approval void
+  Approved --> Recovering : clean room built
+  Recovering --> Verified : hashes + analyzer pass
+  Verified --> CutOver : swapped in, old tree kept
+  CutOver --> Closed : report written
+  Recovering --> Planned : verification failed
+  Closed --> [*]
+}
+@enduml

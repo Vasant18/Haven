@@ -1,0 +1,47 @@
+@startuml components
+title Haven: the pieces and who talks to whom
+skinparam componentStyle rectangle
+skinparam shadowing false
+skinparam defaultFontName Helvetica
+skinparam ArrowFontSize 11
+
+actor "Operator" as op
+component "Investigator agent\n(WAYNE, over MCP)" as inv
+
+package "Protected host" {
+  component "haven-agent" as agent {
+    component "Snapshotter" as snap
+    component "Sensor\n(report, canaries)" as sensor
+  }
+  folder "Target directory" as target
+}
+
+package "Haven control plane (haven-server)" {
+  component "Scheduler" as sched
+  component "Analyzer\n(rules, baselines)" as analyzer
+  component "Ledger\n(hash chain)" as ledger
+  component "Recovery\norchestrator" as rec
+  component "API / CLI / web / MCP" as api
+}
+
+package "ARK cluster" {
+  database "Chunks\n(three copies)" as chunks
+  database "Catalog\n(Raft, locks)" as catalog
+}
+
+sched --> snap : take a snapshot
+snap --> chunks : upload chunks
+snap --> catalog : commit backup\nin haven/<asset>
+sensor --> analyzer : report (a hint)
+analyzer --> chunks : read changed chunks
+analyzer --> catalog : manifests
+analyzer --> ledger : verdict + evidence
+ledger --> catalog : locked set\nhaven/<asset>/ledger
+rec --> ledger : plan, approvals, steps
+rec --> chunks : restore, checked by hash
+rec --> target : clean room,\nthen cutover
+api --> rec
+api --> ledger
+op --> api : approves
+inv --> api : read-only tools
+@enduml

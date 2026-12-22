@@ -1,0 +1,75 @@
+@startuml ledger-model
+title The ledger and what it points to
+skinparam shadowing false
+skinparam defaultFontName Helvetica
+hide empty members
+
+class Asset {
+  id
+  host, path
+  schedule
+  policy
+}
+class Snapshot {
+  backup id (ARK manifest hash)
+  taken at
+  parent
+}
+class Report {
+  entropy per changed file
+  renames, canaries
+  from the agent (a hint)
+}
+class Verdict {
+  clean | suspect | infected
+  score
+  rules version
+}
+class Evidence {
+  rule
+  files
+  measurement
+}
+class Incident {
+  onset snapshot
+  clean point
+  margin
+}
+class Plan {
+  base snapshot
+  overlays (file -> snapshot)
+  left out (file -> why)
+  cost (files, bytes)
+}
+class Approval {
+  who
+  code
+  at
+}
+class Recovery {
+  clean room
+  verification
+  cutover
+}
+class "Ledger record" as R {
+  seq
+  prev (hash of the line before)
+  kind
+  body
+}
+
+Asset "1" -- "*" Snapshot
+Snapshot "1" -- "0..1" Report
+Snapshot "1" -- "*" Verdict
+Verdict "1" -- "*" Evidence
+Incident "1" -- "*" Snapshot : involves
+Incident "1" -- "*" Plan
+Plan "1" -- "*" Approval
+Plan "1" -- "0..1" Recovery
+note bottom of R
+  Every box on the left is written as a ledger record.
+  A record is an ARK backup in a locked set:
+  its manifest holds the line,
+  and each line holds the hash of the one before.
+end note
+@enduml

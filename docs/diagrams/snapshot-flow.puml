@@ -1,0 +1,30 @@
+@startuml snapshot-flow
+title A snapshot becomes a verdict
+skinparam shadowing false
+skinparam defaultFontName Helvetica
+participant "Scheduler" as S
+participant "haven-agent" as A
+participant "ARK" as K
+participant "Analyzer" as N
+participant "Ledger" as L
+
+S -> A : take a snapshot of <asset>
+activate A
+A -> K : upload chunks, commit backup (manifest)
+A -> N : report (entropy, renames, canaries) -- a hint
+deactivate A
+N -> K : read manifest n and n-1
+N -> N : diff: added, modified, deleted, renamed
+N -> K : read a sample of the changed chunks
+N -> N : measure: random? always random before?\nrules + baseline -> score, evidence
+alt a canary changed or score >= line
+  N -> L : verdict = infected + evidence
+  N -> L : open incident
+else score is suspect
+  N -> L : verdict = suspect + evidence
+  N -> K : lock the snapshot (isolate)
+else
+  N -> L : verdict = clean (teaches the baseline)
+end
+note over N : the report is compared with what was measured;\na disagreement is itself evidence
+@enduml

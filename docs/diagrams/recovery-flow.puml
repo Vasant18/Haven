@@ -1,0 +1,33 @@
+@startuml recovery-flow
+title Recovery: plan, approve, clean room, verify, cut over
+skinparam shadowing false
+skinparam defaultFontName Helvetica
+actor Operator as O
+participant "API / web" as W
+participant "Recovery orchestrator" as R
+participant "Ledger" as L
+participant "ARK" as K
+participant "Analyzer" as N
+participant "Target host" as T
+
+O -> W : open the incident
+W -> R : clean point + plan?
+R -> K : read manifests (clean point and later)
+R -> R : base = clean point;\noverlay each later file not flagged;\nlist what is left out, and the cost
+R -> L : plan (record)
+R --> W : plan, dry run, code
+O -> W : approve (with the code)
+W -> L : approval (record)
+R -> K : restore into a clean room beside the target
+K --> T : chunks, each checked by hash
+R -> N : run the clean room as if it were a snapshot
+N --> R : clean? canaries intact?
+alt verified
+  R -> T : cut over (atomic rename); keep the old tree
+  R -> L : cutover (record)
+else not clean
+  R -> L : verification failed (record)
+  R --> W : back to the plan
+end
+R -> L : report skeleton
+@enduml
