@@ -7,11 +7,11 @@ with it, the canaries, and the control plane's side of the conversation.
 
 ```
 haven-agent                      haven-server                         ARK
-   │  GET /v1/agent/work  ─────────▶  a snapshot due? hand it out
-   │  ◀─────────────────────────────  task: the asset, canaries to plant
-   │  plant canaries, walk, chunk, upload, commit ────────────────────▶ haven/<asset>
-   │  POST /v1/agent/done ─────────▶  is it in the catalog? ◀──────────  catalog
-   │                                  record: snapshot, report, canaries ─▶ ledger
+   │  GET /v1/agent/work  ─────────▶  a snapshot due? open an upload session ─▶ metadata
+   │  ◀─────────────────────────────  task: the asset, canaries, nodes, put-only token
+   │  plant canaries, walk, chunk, PUT/HEAD chunks (put-only) ────────▶ storage nodes
+   │  POST /v1/agent/done ─────────▶  manifest's chunks held? commit it ─▶ haven/<asset>
+   │       (manifest + report)        record: snapshot, report, canaries ─▶ ledger
 ```
 
 ## The agent
@@ -20,8 +20,31 @@ haven-agent                      haven-server                         ARK
 says what it did. Its token comes from `haven-server host add` and lets it do
 exactly two things: ask for its own host's work, and report on it. It cannot
 approve, restore, forget or judge, and it can only report on assets registered to
-its host. It also holds the ARK cluster's token, since it uploads. ARK has one token
-for the whole cluster, which is the gap the threat model names.
+its host.
+
+**It holds no ARK token of its own.** ARK has one cluster token, and whoever holds
+it can commit to any set, change keep rules, add nodes, and read every backup. A
+host that may be the attacker's should hold none of that. So:
+
+- ARK's storage nodes take **put-only tokens** (`ARK_PUT_TOKENS`): a holder may
+  `PUT` a chunk and `HEAD` one, to ask whether it is held, and nothing else. It
+  cannot read a chunk, list a node, or reach the metadata.
+- The control plane opens the **upload session** when it hands the task out, and
+  the task brings the live storage nodes and the put-only token.
+- The agent sends the chunks with that token, and sends the **manifest back** in
+  its report, without committing anything.
+- The control plane checks that the manifest hashes to the snapshot the agent
+  names. It checks that the cluster holds every chunk the manifest names, apart
+  from those of the newest snapshot still in the catalog, which collection keeps.
+  Then it **commits the backup itself**, in the session it opened.
+- A manifest that names a chunk the cluster does not hold is not committed. That
+  is either a sweep of ARK's collection since the task went out, which takes
+  chunks no backup names yet, or an agent that lies. The ledger gets a note
+  (`chunks missing`) and the snapshot is taken again. An upload that a sweep
+  overlapped (ARK refuses the commit) is taken again the same way.
+
+The control plane is then the only one of Haven's parts that holds the cluster
+token.
 
 ### Taking a snapshot
 
@@ -41,11 +64,11 @@ for the whole cluster, which is the gap the threat model names.
    the agent's directory. A cache that is missing, broken, of another asset or
    path, or that names a path outside the tree is thrown away, and everything is
    read.
-4. **Upload** inside one ARK upload session, eight chunks at a time, each sent once
-   and only if the cluster does not have it. A commit that a sweep of ARK's
-   collection overlapped is refused by ARK, and the snapshot is taken again in a
-   new session.
-5. **Commit** the manifest to the asset's set, `haven/<asset>`.
+4. **Upload**, eight chunks at a time, each sent once and only if the cluster does
+   not have it, inside the session the control plane opened.
+5. **Hand back** the manifest. The stat cache is saved only once the control plane
+   says it has committed the snapshot: a snapshot not committed must not let the
+   next one take its chunks for stored.
 
 An unchanged tree makes the same manifest, so the same backup. ARK does not list
 it twice; it locks it afresh from now.
@@ -136,13 +159,14 @@ The control plane's directory:
 | `assets/<name>.json` | the registry |
 | `hosts.json` | each host's name and the SHA-256 of its token |
 | `canary.key` | the canary secret |
+| `ledger.key`, `ledger.pub` | the Ed25519 key every ledger record is signed with, and its public half |
 
 ```
 haven-server init -dir cp
 haven-server host add -dir cp laptop          # prints the agent's token, once
 haven-server asset put -dir cp docs.json
-haven-server run -dir cp                       # ARK_META and ARK_TOKEN say where ARK is
-HAVEN_TOKEN=… haven-agent -host laptop -state /var/lib/haven-agent
+haven-server run -dir cp                       # ARK_META, ARK_TOKEN, and ARK_PUT_TOKEN for the agents
+HAVEN_TOKEN=… haven-agent -host laptop -state /var/lib/haven-agent   # nothing of ARK's
 haven-server ledger -dir cp -verify docs       # the ledger, read from ARK, changing nothing
 ```
 
@@ -179,14 +203,20 @@ cluster token can do that) leaves a gap, and the ledger refuses to open.
   someone's file; found by name and contents only.
 - `server`, with a real agent against it and a clock the test moves: the first
   snapshot at once, with its canaries; nothing before the next is due; the next
-  recorded with its changes; an unchanged one adding nothing; an agent held to its
-  own host's assets, its tasks and the catalog (eight refusals); a backup committed
+  recorded with its changes; an unchanged one adding nothing; a task that holds the
+  put-only token and never the cluster's; an agent held to its own host's assets,
+  its tasks and the catalog (nine refusals, among them a manifest that is not the
+  snapshot's and one naming a chunk nobody stored, which commit nothing); an upload
+  a sweep overlapped, taken again; a backup committed
   without the agent recorded from the catalog; a restarted control plane carrying
   on without repeating anything; a failure recorded and retried after the wait; the
   asset's policy in ARK, a lock never shortened.
 - `ledger`: segments take over from the tail and read the same alone; a segment is
   due by age as well as count, and the age survives a restart; a tail record
   forgotten too soon stops the ledger; a ledger opened to be read changes nothing.
-- `scripts/schedule.sh`, with the real binaries (above).
+- ARK's node: a put-only token stores and asks, and reads, lists and learns
+  nothing else.
+- `scripts/schedule.sh`, with the real binaries, the agent run with no ARK
+  variable at all, and the put-only token refused a read (403).
 - All of it under the race detector, and planted bugs: each check, removed in turn,
   makes a test fail.

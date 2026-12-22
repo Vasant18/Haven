@@ -52,9 +52,11 @@ the protected host does not have.
 
 ### The agent (`haven-agent`, runs on the protected host)
 
-- **Snapshotter.** Walks the directory, chunks and uploads it through ARK's client,
-  commits the backup in the set `haven/<asset>`. It is ARK's own backup, so the
-  chunks are deduplicated, three-copy and checked like any other.
+- **Snapshotter.** Walks the directory, chunks it, and sends the chunks to ARK's
+  storage nodes with a put-only token, which can store a chunk and ask whether one
+  is held and nothing else. It hands the manifest to the control plane, which
+  checks it and commits the backup in the set `haven/<asset>`. It is ARK's own
+  backup, so the chunks are deduplicated, three-copy and checked like any other.
 - **Sensor.** The agent has the bytes in hand while it uploads, so it sums up what
   changed for nothing: per changed file the entropy of what was written, the
   size change, the extension, whether a canary was touched. It sends this as a
@@ -63,8 +65,10 @@ the protected host does not have.
 - **Canaries.** Files Haven plants (names a ransomware walks into, in places it
   walks). A change to one is the loudest signal there is, and it is the one signal
   that needs no baseline.
-- It has no way to restore, approve, forget or change a verdict. Its credential
-  is the cluster token and the ability to report; see the threat model.
+- It has no way to restore, approve, forget or change a verdict, and it never
+  holds ARK's cluster token. Its credentials are its own token, which can ask for
+  work and report on it, and the put-only token its tasks bring; see the threat
+  model.
 
 ### The control plane (`haven-server`)
 
@@ -92,7 +96,7 @@ the protected host does not have.
 | Snapshots (manifests and chunks) | ARK, set `haven/<asset>` |
 | The ledger | ARK: records first in `haven/<asset>/ledger/tail` (locked a day), then in segments in `haven/<asset>/ledger` (locked long) |
 | Evidence kept for an incident (the samples the analyzer measured, the reports) | ARK, as part of the ledger's records |
-| Asset config, hosts' token hashes, the canary secret, the approval credential's hash | The control plane's directory, in plain files |
+| Asset config, hosts' token hashes, the canary secret, the key every ledger record is signed with, the approval credential's hash | The control plane's directory, in plain files |
 | Caches | Anywhere; every one can be rebuilt |
 
 An asset is a directory on a host (a database comes later, as a dump the agent
@@ -218,13 +222,13 @@ report has the skeleton and no story.
 | Attacker | What they can do | What Haven does |
 |---|---|---|
 | Ransomware on the protected host | Encrypt files; the next snapshot captures it | The analyzer, reading ARK's bytes, scores it; snapshots at and after the onset are isolated; the clean point is from before |
-| The same, with root on the host and the agent's credential | Write false reports; commit snapshots; make them look clean | The report is a hint, not a witness; the analyzer measures the chunks itself; a canary change is caught from the data; ARK's locks keep every committed snapshot, so nothing can be erased |
+| The same, with root on the host and the agent's credentials | Write false reports; send manifests; make snapshots look clean | The report is a hint, not a witness; the analyzer measures the chunks itself; a canary change is caught from the data; the control plane commits a manifest only if every chunk it names is held; ARK's locks keep every committed snapshot, so nothing can be erased. The put-only token reads, lists and forgets nothing, and reaches no metadata |
 | The same, trying to approve a recovery or change a verdict | Call the API with the agent's credential | The agent's credential cannot approve, restore, forget or write a verdict; approvals need the operator's credential, which the host never holds |
-| The same, trying to erase the evidence | Forget or overwrite snapshots and the ledger | ARK's compliance locks (they only grow); the ledger is a hash chain in a locked set; its head can be anchored in VEIL |
+| The same, trying to erase the evidence | Forget or overwrite snapshots and the ledger | The host has no token that reaches ARK's metadata. ARK's compliance locks (they only grow); the ledger is a hash chain in a locked set, every record signed by the control plane; its head can be anchored in VEIL |
 | A slow attacker, below the rules | Encrypt a little each time | The burn rule watches the rate across snapshots; the clean point has a margin; the limit is stated above |
 | Poisoning the baseline | Make a bad snapshot look normal by changing habits slowly | A snapshot that fires a rule does not teach the baseline; baselines are read from verdicted-clean history only, with a ceiling on how fast they move |
 | A prompt-injecting file | A name or note that talks to the investigator | Strings are cleaned and marked as data, tools are read-only, the proposal is held to the analyzer's candidates, approval is a person's |
-| A stolen cluster token | Add chunks, commit backups to Haven's sets | Cannot forget locked backups; can add noise, which is scored like anything else. ARK has one token for the whole cluster, so Haven cannot scope an agent to its own set: a known gap, and a reason to add scoped tokens to ARK |
+| A stolen cluster token (from the control plane, or from another of the cluster's users) | Add chunks, commit backups to Haven's sets, append to a ledger's tail | Cannot forget locked backups; a backup committed to a snapshot set is recorded and scored like any other; a ledger record not signed by the control plane's key stops the ledger from opening, loudly. Only the control plane holds the token among Haven's parts |
 | A compromised control plane | Approve its own plans | Out of scope, stated plainly; the ledger and ARK still hold what happened, and a second approver is available |
 
 ## How it is checked

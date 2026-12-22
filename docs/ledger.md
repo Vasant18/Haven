@@ -87,6 +87,14 @@ One ledger per asset. A record is one line of JSON:
   the analyzer measured, an agent's report. Since the line names them by hash, the
   chain covers the evidence as well as the records. At most 32 pieces, each at most
   one ARK chunk (4 MiB).
+- `sig` is the control plane's Ed25519 signature of the line without it, under a
+  label of its own (`haven ledger record`). Every reader checks every record
+  against the control plane's public key (`ledger.pub`). A record not signed, or
+  signed by another key, stops the ledger from opening, however well it fits the
+  chain. ARK's cluster token lets whoever holds it commit to any set, a ledger's
+  tail included. The chain alone would take a record that names the right hash
+  before it as genuine; the signature does not. A ledger opened with the public key
+  alone can be read and not appended to.
 
 **One spelling.** A line is accepted only in the form `encoding/json` writes for it:
 no spaces, fields in order, lowercase hex, `Z` for UTC, no unknown fields, no
@@ -149,18 +157,21 @@ policy and refuses appends.
 
 ### What it does not stop
 
-- **The last record.** Nothing after it vouches for it, so a change to it shows only
-  as a different head. The head is what to compare, and what a later part anchors
-  outside ARK (in VEIL, as Rewind's chain is).
-- **A writer with the cluster token.** ARK has one token for the whole cluster, so
-  whoever holds it can commit to the ledger's set. What they cannot do is erase or
-  change what is locked. A record they add that does not fit the chain stops the
-  ledger opening, which is loud, not silent. Scoped tokens in ARK would close this.
+- **The control plane's key.** Whoever holds `ledger.key` can sign records. Nothing
+  after the last record vouches for it but its signature, so with the key a last
+  record could be replaced before it is anchored somewhere else (in VEIL, as
+  Rewind's chain is); that is a later part.
+- **A writer with the cluster token** can still add records to a ledger's tail,
+  which then refuses to open: a denial of service, loud, not silent. They cannot
+  erase or change what is locked. Haven's agents do not hold the token (see
+  [snapshots](snapshots.md)); the control plane does.
 
 ## How it was checked
 
 - `ledger`: records read back from the backend the same, byte for byte; evidence
-  fetched and checked; a fork (two writers committing the same place), a gap, a
+  fetched and checked; a record signed by another key, or not at all, refused even
+  when it fits the chain; a changed last record refused by its signature; a ledger
+  opened with the public key alone read and not appended to; a fork (two writers committing the same place), a gap, a
   changed body, a record of another asset, evidence dropped or added, records
   swapped: all refused. A second writer that is behind is turned away and can append
   once it has read the ledger again. The clock going back is clamped. Twelve
