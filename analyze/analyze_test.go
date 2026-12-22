@@ -821,6 +821,17 @@ func TestPhotosThatLoseTheirFormatAreCaught(t *testing.T) {
 	if !slices.ContainsFunc(ev.Files, func(m Measured) bool { return m.FormatLost && m.OldFormat == "jpeg" }) {
 		t.Error("no file measured as having lost its format")
 	}
+	// Photos converted to another kind are not lost.
+	w = newWorld(t, f)
+	w.snap()
+	w.warm(Learn + 1)
+	for i, p := range w.matching("album/")[:10] {
+		b := random(uint64(7600+i), 40<<10)
+		copy(b, []byte("RIFF\x00\x00\x00\x00WEBPVP8 "))
+		w.files[p] = b
+	}
+	v, _ = w.snap()
+	want(t, v, entry.Clean, "")
 }
 
 // A slow attack on photos, two a snapshot, is a burn of lost formats.

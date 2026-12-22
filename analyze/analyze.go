@@ -102,7 +102,8 @@ type Measured struct {
 	Zeroed     bool `json:"zeroed,omitempty"`
 	Partial    bool `json:"partial,omitempty"`
 	// Format and OldFormat are the kinds of file it started as, when its first
-	// chunk changed; FormatLost is a file that was random and lost its kind.
+	// chunk changed; FormatLost is a file that was random and of a known kind, and
+	// is now of no known kind (one that became another kind was converted).
 	Format     string `json:"format,omitempty"`
 	OldFormat  string `json:"old_format,omitempty"`
 	FormatLost bool   `json:"format_lost,omitempty"`
@@ -351,7 +352,7 @@ func (a *analysis) measure(ctx context.Context, c change, pairedOld manifest.Ent
 		m.Partial = len(c.new.Chunks) >= 2 && kept && ns.Random && !os.Random
 		if at == 0 && oldAt == 0 {
 			m.Format, m.OldFormat = ns.Format, os.Format
-			m.FormatLost = os.Random && os.Format != "" && ns.Format != os.Format
+			m.FormatLost = os.Random && os.Format != "" && ns.Format == ""
 		}
 		return m, nil
 	}
@@ -370,7 +371,7 @@ func (a *analysis) measure(ctx context.Context, c change, pairedOld manifest.Ent
 			}
 			m.OldEntropy, m.WasRandom = round(os.Entropy), os.Random
 			m.Format, m.OldFormat = ns.Format, os.Format
-			m.FormatLost = os.Random && os.Format != "" && ns.Format != os.Format
+			m.FormatLost = os.Random && os.Format != "" && ns.Format == ""
 		}
 	}
 	return m, nil
