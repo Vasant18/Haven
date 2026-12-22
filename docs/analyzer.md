@@ -16,6 +16,14 @@ the verdict can be read, challenged and replayed.
   Of each, the first 64 KiB is measured: its entropy, and whether it is random
   against its own alphabet (the same test the agent uses, so ciphertext written as
   base64 or hex counts as random), and whether it is all zeros.
+- **Compressed is not encrypted.** Compressed data looks just as random. A sample
+  that decodes as gzip, zlib, bzip2 or a deflated entry at the start of a zip, to
+  something that is itself not random, is compressed, and counts as not random.
+  Ciphertext with a gzip header in front fails to decode. Ciphertext wrapped in
+  deflate's stored blocks, which any program can write, decodes to something
+  random. Neither passes as compressed. A real archive of data that was random to
+  begin with (a gzip of photos) is not called compressed either, and counts as
+  random.
 - **A cache** of what each chunk measured as. The old side of a change was the new
   side of the snapshot before, so it is not read again.
 - **Bounds.** At most 1,000 changed files are measured per snapshot. Past that, a
@@ -144,6 +152,8 @@ attacker's), and the canaries touched.
   after thirteen snapshots of honest work (edits, new documents, photos saved again,
   archives downloaded, a file deleted, a file moved):
   - in place, raw and as base64: infected; photos saved again: clean;
+  - forty documents gzipped in place, originals deleted: clean; ciphertext
+    wrapped in stored gzip blocks under the same names: infected;
   - under an extra or a swapped extension: infected; renamed as they are, or
     converted to another text format: clean;
   - deleted and written as random files in the same directories: infected;

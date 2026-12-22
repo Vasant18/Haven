@@ -427,7 +427,8 @@ func (w *walk) readFile(f found) (cached, error) {
 	if err != nil {
 		return cached{}, err
 	}
-	c.Entropy, c.Random = measure.Entropy(sample), measure.Random(sample)
+	// Compressed data looks random and is not ciphertext.
+	c.Entropy, c.Random = measure.Entropy(sample), measure.Random(sample) && !measure.Compressed(sample)
 	return c, nil
 }
 

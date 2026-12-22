@@ -2,6 +2,7 @@ package analyze
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/base64"
 	"fmt"
@@ -297,6 +298,35 @@ func TestEncryptionInPlaceIsCaught(t *testing.T) {
 	}
 	v, _ := w.snap()
 	want(t, v, entry.Clean, "")
+}
+
+// Compressing files in place looks random and is not encryption: gzip of
+// documents, the originals deleted, is clean. Ciphertext dressed as gzip is not.
+func TestCompressionIsNotEncryption(t *testing.T) {
+	gz := func(b []byte, level int) []byte {
+		var w bytes.Buffer
+		z, _ := gzip.NewWriterLevel(&w, level)
+		z.Write(b)
+		z.Close()
+		return w.Bytes()
+	}
+	w := warmed(t)
+	for _, p := range w.matching("docs/report-")[:40] {
+		w.files[p+".gz"] = gz(w.files[p], gzip.BestCompression)
+		delete(w.files, p)
+	}
+	v, ev := w.snap()
+	want(t, v, entry.Clean, "")
+	if !slices.ContainsFunc(ev.Files, func(m Measured) bool { return m.Compressed }) {
+		t.Error("nothing measured as compressed")
+	}
+	w = warmed(t)
+	for i, p := range w.matching("docs/report-")[:20] {
+		w.files[p+".gz"] = gz(random(uint64(i), len(w.files[p])), gzip.NoCompression)
+		delete(w.files, p)
+	}
+	v, _ = w.snap()
+	want(t, v, entry.Infected, "encrypt-and-rename")
 }
 
 func TestEncryptionUnderANewNameIsCaught(t *testing.T) {

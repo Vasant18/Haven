@@ -95,10 +95,12 @@ type Measured struct {
 	OldSize    int64   `json:"old_size,omitempty"`
 	Entropy    float64 `json:"entropy"`
 	OldEntropy float64 `json:"old_entropy,omitempty"`
-	Random     bool    `json:"random,omitempty"`
-	WasRandom  bool    `json:"was_random,omitempty"`
-	Zeroed     bool    `json:"zeroed,omitempty"`
-	Partial    bool    `json:"partial,omitempty"`
+	// Random is random and not compressed, as ciphertext is.
+	Random     bool `json:"random,omitempty"`
+	WasRandom  bool `json:"was_random,omitempty"`
+	Compressed bool `json:"compressed,omitempty"`
+	Zeroed     bool `json:"zeroed,omitempty"`
+	Partial    bool `json:"partial,omitempty"`
 }
 
 // NoteSeen is a ransom note, and where its copies are.
@@ -314,7 +316,7 @@ func (a *analysis) measure(ctx context.Context, c change, pairedOld manifest.Ent
 			}
 		}
 		kept := slices.ContainsFunc(c.new.Chunks, func(h chunk.Hash) bool { return oldSet[h] })
-		m.Entropy, m.OldEntropy, m.Random, m.WasRandom = round(ns.Entropy), round(os.Entropy), ns.Random, os.Random
+		m.Entropy, m.OldEntropy, m.Random, m.WasRandom, m.Compressed = round(ns.Entropy), round(os.Entropy), ns.Random, os.Random, ns.Compressed
 		m.Zeroed = ns.Zero && !os.Zero
 		m.Partial = len(c.new.Chunks) >= 2 && kept && ns.Random && !os.Random
 		return m, nil
@@ -324,7 +326,7 @@ func (a *analysis) measure(ctx context.Context, c change, pairedOld manifest.Ent
 	if err != nil {
 		return m, err
 	}
-	m.Entropy, m.Random = round(ns.Entropy), ns.Random
+	m.Entropy, m.Random, m.Compressed = round(ns.Entropy), ns.Random, ns.Compressed
 	if pairedFrom != "" {
 		m.From, m.OldSize = pairedFrom, pairedOld.Size
 		if len(pairedOld.Chunks) > 0 {

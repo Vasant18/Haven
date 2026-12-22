@@ -16,9 +16,11 @@ type Chunks interface {
 // sample is what the start of a chunk measures as.
 type sample struct {
 	Entropy float64
-	Random  bool
-	Zero    bool // every byte of it is zero
-	Size    int
+	// Random is random and not compressed: what ciphertext looks like.
+	Random     bool
+	Compressed bool
+	Zero       bool // every byte of it is zero
+	Size       int
 }
 
 // Cache remembers what chunks measured as, so the old side of a change, which was
@@ -69,7 +71,8 @@ func measureSample(b []byte) sample {
 			break
 		}
 	}
-	return sample{Entropy: measure.Entropy(b), Random: measure.Random(b), Zero: zero, Size: len(b)}
+	compressed := measure.Compressed(b)
+	return sample{Entropy: measure.Entropy(b), Random: measure.Random(b) && !compressed, Compressed: compressed, Zero: zero, Size: len(b)}
 }
 
 // sampler reads chunks, a few at a time, within a budget of bytes.
