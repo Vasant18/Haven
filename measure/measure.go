@@ -16,12 +16,40 @@ const MinRandom = 256
 // it uses as random data would be. Measuring against its own alphabet catches
 // ciphertext written as base64 or hex too, which never looks random byte by byte.
 // Code, prose and JSON sit well below uniform.
+//
+// A sample of fewer than 16 values (ciphertext written out as binary digits, say)
+// is judged on pairs of values as well, since "abab…" is as even as random bits
+// and nothing like them; and it needs to be longer, since a short one says little.
 func Random(b []byte) bool {
 	if len(b) < MinRandom {
 		return false
 	}
 	h, k := entropy(b)
-	return k >= 16 && h >= Uniform(k, len(b))-0.12
+	if k >= 16 {
+		return h >= Uniform(k, len(b))-0.12
+	}
+	if k < 2 || len(b) < smallAlphabet {
+		return false
+	}
+	return h >= Uniform(k, len(b))-0.05 && pairEntropy(b) >= Uniform(k*k, len(b)-1)-0.1
+}
+
+// smallAlphabet is the shortest sample of fewer than 16 values that Random judges.
+const smallAlphabet = 4096
+
+// pairEntropy is the entropy of b's overlapping pairs of bytes, in bits per pair.
+func pairEntropy(b []byte) float64 {
+	n := map[[2]byte]int{}
+	for i := 0; i+1 < len(b); i++ {
+		n[[2]byte{b[i], b[i+1]}]++
+	}
+	total := float64(len(b) - 1)
+	h := 0.0
+	for _, c := range n {
+		p := float64(c) / total
+		h -= p * math.Log2(p)
+	}
+	return h
 }
 
 // Entropy is the Shannon entropy of b in bits per byte.

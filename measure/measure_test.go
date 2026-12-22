@@ -24,12 +24,15 @@ func TestRandomTellsCiphertextFromStructure(t *testing.T) {
 	src, _ := os.ReadFile("measure.go")
 	js, _ := json.Marshal(map[string]any{"files": []string{"a.txt", "b.txt"}, "size": 1234, "nested": map[string]int{"x": 1}})
 	structured := map[string][]byte{
-		"this source file":   src,
-		"prose":              []byte(strings.Repeat("The quarterly figures were revised after the audit, and the board approved them. ", 50)),
-		"JSON":               bytes.Repeat(js, 20),
-		"zeros":              make([]byte, 8192),
-		"a short random run": key[:200],
-		"empty":              nil,
+		"this source file":       src,
+		"prose":                  []byte(strings.Repeat("The quarterly figures were revised after the audit, and the board approved them. ", 50)),
+		"JSON":                   bytes.Repeat(js, 20),
+		"zeros":                  make([]byte, 8192),
+		"a short random run":     key[:200],
+		"empty":                  nil,
+		"two letters in turn":    bytes.Repeat([]byte("ab"), 8192),
+		"a pattern of four":      bytes.Repeat([]byte("ACGTTGCA"), 4096),
+		"binary digits, too few": []byte(strings.Repeat("01", 500)),
 	}
 	for name, b := range random {
 		if !Random(b) {

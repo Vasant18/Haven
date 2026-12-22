@@ -1,7 +1,6 @@
 package measure
 
 import (
-	"archive/zip"
 	"bytes"
 	"compress/flate"
 	"compress/gzip"
@@ -26,17 +25,11 @@ func TestCompressedTellsCompressionFromCiphertext(t *testing.T) {
 	zw := zlib.NewWriter(&zl)
 	zw.Write(text)
 	zw.Close()
-	var zp bytes.Buffer
-	za := zip.NewWriter(&zp)
-	f, _ := za.Create("log.txt")
-	f.Write(text)
-	za.Close()
 
 	compressed := map[string][]byte{
 		"gzip of text":            gz(text, gzip.DefaultCompression),
 		"gzip of text, the start": gz(text, gzip.BestCompression)[:600],
 		"zlib of text":            zl.Bytes(),
-		"zip of text":             zp.Bytes(),
 	}
 	for name, b := range compressed {
 		if !Compressed(b) {
@@ -61,6 +54,39 @@ func TestCompressedTellsCompressionFromCiphertext(t *testing.T) {
 		if Compressed(b) {
 			t.Errorf("%s: called compressed", name)
 		}
+	}
+	// A small stream of zeros, then ciphertext: the stream does not take it all.
+	var zeros bytes.Buffer
+	zw2 := zlib.NewWriter(&zeros)
+	zw2.Write(make([]byte, Sample))
+	zw2.Close()
+	if Compressed(append(gz(make([]byte, Sample), gzip.BestCompression), key[:60000]...)) {
+		t.Error("gzip of zeros followed by ciphertext: called compressed")
+	}
+	if Compressed(append(zeros.Bytes(), key[:4000]...)) {
+		t.Error("zlib of zeros followed by ciphertext: called compressed")
+	}
+	// One stream: megabytes of zeros, which take a few kilobytes, then ciphertext.
+	var long bytes.Buffer
+	lz, _ := gzip.NewWriterLevel(&long, gzip.BestCompression)
+	lz.Write(make([]byte, 5<<20))
+	lz.Write(key[:50000])
+	lz.Close()
+	if Compressed(long.Bytes()[:min(long.Len(), Sample)]) {
+		t.Error("a stream of zeros, then ciphertext: called compressed")
+	}
+	// Ciphertext written as binary digits, and gzipped: it is random, as digits.
+	bits := make([]byte, 0, 8*8192)
+	for _, x := range key[:8192] {
+		for i := range 8 {
+			bits = append(bits, '0'+(x>>i)&1)
+		}
+	}
+	if !Random(bits[:Sample]) {
+		t.Error("ciphertext as binary digits is not random")
+	}
+	if Compressed(gz(bits, gzip.BestCompression)) {
+		t.Error("ciphertext as binary digits, gzipped: called compressed")
 	}
 	// Deflate's stored blocks around ciphertext, under zlib too.
 	var zs bytes.Buffer

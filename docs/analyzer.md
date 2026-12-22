@@ -17,13 +17,23 @@ the verdict can be read, challenged and replayed.
   against its own alphabet (the same test the agent uses, so ciphertext written as
   base64 or hex counts as random), and whether it is all zeros.
 - **Compressed is not encrypted.** Compressed data looks just as random. A sample
-  that decodes as gzip, zlib, bzip2 or a deflated entry at the start of a zip, to
-  something that is itself not random, is compressed, and counts as not random.
-  Ciphertext with a gzip header in front fails to decode. Ciphertext wrapped in
-  deflate's stored blocks, which any program can write, decodes to something
-  random. Neither passes as compressed. A real archive of data that was random to
-  begin with (a gzip of photos) is not called compressed either, and counts as
-  random.
+  that decodes as gzip, zlib or bzip2 counts as not random, but only if three
+  things hold:
+  - it is one stream from its first byte to its last;
+  - the stream takes all of the sample;
+  - it decodes to something that is itself not random.
+
+  Each closes a way to dress ciphertext up. A gzip header in front of ciphertext
+  fails to decode. A small stream of zeros with ciphertext after it, or one that
+  inflates to megabytes of zeros before its ciphertext, leaves bytes it does not
+  take. Ciphertext in deflate's stored blocks, which any program can write, decodes
+  to something random. A real archive of data that was random to begin with (a gzip
+  of photos) counts as random. Zip is not read, since a second entry could hide
+  anything.
+- **Small alphabets.** Ciphertext can be written out in a handful of characters,
+  as binary digits for instance. A sample of fewer than 16 distinct values is
+  random only if it is long (4 KiB or more), even over its values, and even over
+  pairs of them, so that "abab…" is not.
 - **A cache** of what each chunk measured as. The old side of a change was the new
   side of the snapshot before, so it is not read again.
 - **Bounds.** At most 1,000 changed files are measured per snapshot. Past that, a
@@ -136,9 +146,9 @@ attacker's), and the canaries touched.
 - **Times.** ARK's manifests keep no modification times, so the analyzer cannot
   tell timestamps set back or set alike. The design's timestamps rule is not
   there. The agent sees times, but its word is a hint.
-- **Encryption that does not look random.** Output in a format with structure, or
-  an attacker who encrypts very slowly into contents like the old: below every
-  line. The clean point is chosen from before the first doubt, with a margin, for
+- **Encryption that does not look random.** Ciphertext written out as words, or in
+  another format with structure, compressed or not; or an attacker who encrypts
+  very slowly into contents like the old: below every line. The clean point is chosen from before the first doubt, with a margin, for
   this reason.
 - **An asset infected before it was registered.** Its first snapshot is clean by
   definition.
@@ -153,7 +163,9 @@ attacker's), and the canaries touched.
   archives downloaded, a file deleted, a file moved):
   - in place, raw and as base64: infected; photos saved again: clean;
   - forty documents gzipped in place, originals deleted: clean; ciphertext
-    wrapped in stored gzip blocks under the same names: infected;
+    wrapped in stored gzip blocks under the same names: infected. Below that, in
+    `measure`: a gzip header on ciphertext, zeros then ciphertext (as two streams,
+    and in one), ciphertext as binary digits gzipped: none called compressed;
   - under an extra or a swapped extension: infected; renamed as they are, or
     converted to another text format: clean;
   - deleted and written as random files in the same directories: infected;
