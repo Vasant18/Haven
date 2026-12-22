@@ -8,7 +8,9 @@
 //	haven-server ledger -dir DIR [-verify] ASSET
 //
 // The ARK cluster is ARK_META (its metadata replicas, as url,...) and ARK_TOKEN,
-// as for ARK's own command.
+// as for ARK's own command; ARK_PUT_TOKEN is a put-only token the storage nodes
+// take (ARK_PUT_TOKENS), which the agents are given in their tasks. The control
+// plane is the one holder of the cluster token.
 package main
 
 import (
@@ -161,7 +163,11 @@ func run(dir, listen string, poll time.Duration) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	s, err := server.Open(ctx, server.Config{Dir: dir, Conn: conn, Poll: poll})
+	put := os.Getenv("ARK_PUT_TOKEN")
+	if put == "" {
+		return errors.New("ARK_PUT_TOKEN is the put-only token the storage nodes take, for the agents")
+	}
+	s, err := server.Open(ctx, server.Config{Dir: dir, Conn: conn, Poll: poll, PutToken: put})
 	if err != nil {
 		return err
 	}

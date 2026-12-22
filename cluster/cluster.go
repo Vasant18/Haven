@@ -152,6 +152,29 @@ func (c *Conn) CommitWith(ctx context.Context, set string, build func(ctx contex
 	return chunk.Hash{}, errors.New("the cluster's collection kept overlapping the commit")
 }
 
+// Begin opens an upload session, waiting while a sweep is under way. A backup
+// committed in it was safe from collection from this moment.
+func (c *Conn) Begin(ctx context.Context) (meta.Began, error) { return c.begin(ctx) }
+
+// LiveNodes is the storage nodes a writer should send chunks to: the members the
+// metadata lists, but for dead and suspect ones.
+func (c *Conn) LiveNodes(ctx context.Context) ([]place.Member, error) {
+	all, err := c.Meta.Members(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []place.Member
+	for _, m := range all {
+		if m.Health != meta.Dead && m.Health != meta.Suspect {
+			out = append(out, place.Member{ID: m.ID, URL: m.URL})
+		}
+	}
+	if len(out) == 0 {
+		return nil, errors.New("the metadata lists no live storage node")
+	}
+	return out, nil
+}
+
 func (c *Conn) begin(ctx context.Context) (meta.Began, error) {
 	wait := 100 * time.Millisecond
 	for {

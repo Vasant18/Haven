@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Real binaries, end to end: three ARK nodes (each a metadata replica), a
-# control plane and an agent. An asset snapshotted every minute: the first
+# control plane and an agent. The agent runs with no ARK token of any kind: its
+# tasks bring a put-only token, and the control plane commits its snapshots. An asset snapshotted every minute: the first
 # snapshot is taken at once, with its canaries; a file changed, and the next
 # scheduled snapshot records it; the latest snapshot restores, and diff -r finds
 # it the same as the tree; the control plane, restarted, reads the same ledger.
@@ -20,6 +21,7 @@ fail() { echo "  FAIL: $*"; tail -5 "$work"/*.log; exit 1; }
 go build -o "$work/bin/" ./cmd/...
 (cd ../ark && go build -o "$work/bin/" ./cmd/...)
 export ARK_TOKEN=haven-schedule-token-0123456789
+export ARK_PUT_TOKENS=haven-schedule-put-token-0123
 port() { echo $((17810 + $1)); }
 url() { echo "http://127.0.0.1:$(port "$1")"; }
 peers="" keys="" meta=""
@@ -52,13 +54,13 @@ cat >"$work/docs.json" <<J
 {"name":"docs","host":"laptop","path":"$tree","policy":{"every":"1m","canaries":4}}
 J
 "$work/bin/haven-server" asset put -dir "$cp" "$work/docs.json" >/dev/null
-"$work/bin/haven-server" run -dir "$cp" -listen 127.0.0.1:17800 -poll 1s 2>>"$work/server.log" &
+ARK_PUT_TOKEN=$ARK_PUT_TOKENS "$work/bin/haven-server" run -dir "$cp" -listen 127.0.0.1:17800 -poll 1s 2>>"$work/server.log" &
 pids+=($!)
 for _ in $(seq 100); do curl -sf http://127.0.0.1:17800/v1/health >/dev/null && break; sleep 0.1; done
-HAVEN_TOKEN=$token "$work/bin/haven-agent" -server http://127.0.0.1:17800 -host laptop -state "$work/agent" 2>>"$work/agent.log" &
+env -u ARK_TOKEN -u ARK_META -u ARK_PUT_TOKENS HAVEN_TOKEN=$token "$work/bin/haven-agent" -server http://127.0.0.1:17800 -host laptop -state "$work/agent" 2>>"$work/agent.log" &
 agent=$!
 pids+=($agent)
-ok "a control plane on 17800 and an agent for host laptop"
+ok "a control plane on 17800 and an agent for host laptop, holding no ARK token"
 
 ledger() { "$work/bin/haven-server" ledger -dir "$cp" docs; }
 count() { ledger | awk -v k="$1" '$3 == k' | wc -l | tr -d ' '; }
@@ -76,13 +78,16 @@ ledger | awk '$3 == "report"' | tail -1 | grep -q '"added":1,"modified":1' || fa
 ok "the next snapshot a minute later: one file added, one modified"
 
 latest=$("$work/bin/ark" backups haven/docs | awk 'NF' | tail -1 | awk '{print $4}')
+code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $ARK_PUT_TOKENS" "$(url 1)/v1/chunks/$latest")
+[[ $code == 403 ]] || fail "the agents' put-only token read a chunk: $code"
+ok "the put-only token the agents are handed cannot read a chunk (403)"
 "$work/bin/ark" get "$latest" "$work/restored" >/dev/null || fail "restoring $latest"
 diff -r "$tree" "$work/restored" >/dev/null || fail "the restored tree differs"
 ok "the latest snapshot restores, and diff -r finds nothing different"
 
 kill "${pids[3]}"; wait "${pids[3]}" 2>/dev/null || true
 before=$(ledger | tail -1)
-"$work/bin/haven-server" run -dir "$cp" -listen 127.0.0.1:17800 -poll 1s 2>>"$work/server.log" &
+ARK_PUT_TOKEN=$ARK_PUT_TOKENS "$work/bin/haven-server" run -dir "$cp" -listen 127.0.0.1:17800 -poll 1s 2>>"$work/server.log" &
 pids+=($!)
 for _ in $(seq 100); do curl -sf http://127.0.0.1:17800/v1/health >/dev/null && break; sleep 0.1; done
 sleep 2

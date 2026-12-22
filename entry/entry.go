@@ -49,9 +49,11 @@ type Canary struct {
 	Canaries []canary.Planted `json:"canaries"`
 }
 
-// Failure is a ledger.KindNote record of a snapshot an agent said it could not take.
+// Failure is a ledger.KindNote record of a snapshot that was not taken: one an
+// agent said it could not take ("snapshot failed"), or one whose manifest named
+// chunks the cluster does not hold ("chunks missing").
 type Failure struct {
-	Note  string `json:"note"` // "snapshot failed"
+	Note  string `json:"note"`
 	Host  string `json:"host"`
 	Task  string `json:"task"`
 	Error string `json:"error"`

@@ -4,8 +4,13 @@
 //
 // The control plane believes ARK, not the agents. A snapshot is recorded because
 // it is in the catalog, whoever committed it; an agent's report is kept as a hint
-// beside it; the canaries planted are found in the snapshot's manifest. Every
-// ledger record is signed with the control plane's key.
+// beside it; the canaries planted are found in the snapshot's manifest.
+//
+// The control plane is the only holder of the ARK cluster's token. An agent stores
+// chunks with a put-only token and sends the manifest back; the control plane
+// checks the manifest's chunks are held and commits it, in the upload session it
+// opened when it handed the task out. Every ledger record is signed with the
+// control plane's key.
 package server
 
 import (
@@ -29,6 +34,7 @@ import (
 
 	"github.com/Vasant18/ark/chunk"
 	"github.com/Vasant18/ark/client"
+	"github.com/Vasant18/ark/manifest"
 	"github.com/Vasant18/ark/meta"
 	"github.com/Vasant18/haven/agentapi"
 	"github.com/Vasant18/haven/asset"
@@ -56,8 +62,11 @@ type Config struct {
 	MaxWait time.Duration
 	// Ledger says how ledgers are kept in ARK; its Lock is set per asset.
 	Ledger ledger.ARKOptions
-	Now    func() time.Time
-	Logf   func(format string, args ...any)
+	// PutToken is the put-only token the storage nodes take, which tasks hand to
+	// agents.
+	PutToken string
+	Now      func() time.Time
+	Logf     func(format string, args ...any)
 }
 
 // Server is a running control plane.
@@ -92,6 +101,7 @@ type issued struct {
 	id, host string
 	at       time.Time
 	baits    []canary.Bait
+	session  string // the ARK upload session the snapshot is committed in
 }
 
 // Open opens the control plane in cfg.Dir: its assets, their ledgers, the hosts.
@@ -120,6 +130,9 @@ func Open(ctx context.Context, cfg Config) (*Server, error) {
 	}
 	if len(secret) != canary.SecretSize {
 		return nil, fmt.Errorf("%s is not %d bytes", canaryFile, canary.SecretSize)
+	}
+	if len(cfg.PutToken) < 16 {
+		return nil, errors.New("the put-only token the storage nodes take is needed, for the agents")
 	}
 	key, err := LedgerKey(cfg.Dir, true)
 	if err != nil {
@@ -362,6 +375,29 @@ func (s *Server) claim(host string) []agentapi.Task {
 	return out
 }
 
+// prepare opens a task's upload session and says where its chunks go. A task that
+// cannot be prepared is taken back.
+func (s *Server) prepare(ctx context.Context, task *agentapi.Task) error {
+	se, err := s.cfg.Conn.Begin(ctx)
+	if err == nil {
+		task.Nodes, err = s.cfg.Conn.LiveNodes(ctx)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	t := s.assets[task.Asset.Name]
+	if t == nil || t.task == nil || t.task.id != task.ID {
+		return errors.New("the task was taken back")
+	}
+	if err != nil {
+		t.task = nil
+		return err
+	}
+	t.task.session = se.Session
+	task.PutToken = s.cfg.PutToken
+	task.Replicas, task.Writes = min(3, len(task.Nodes)), min(2, len(task.Nodes))
+	return nil
+}
+
 // Handler serves the agents' API.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
@@ -397,11 +433,17 @@ func (s *Server) work(w http.ResponseWriter, r *http.Request) {
 	}
 	deadline := time.Now().Add(wait)
 	for {
-		if tasks := s.claim(host); len(tasks) > 0 || !time.Now().Before(deadline) {
-			if tasks == nil {
-				tasks = []agentapi.Task{}
+		tasks := s.claim(host)
+		ready := []agentapi.Task{}
+		for i := range tasks {
+			if err := s.prepare(r.Context(), &tasks[i]); err != nil {
+				s.cfg.Logf("asset %s: a task could not be prepared: %v", tasks[i].Asset.Name, err)
+				continue
 			}
-			writeJSON(w, agentapi.Work{Tasks: tasks})
+			ready = append(ready, tasks[i])
+		}
+		if len(ready) > 0 || !time.Now().Before(deadline) {
+			writeJSON(w, agentapi.Work{Tasks: ready})
 			return
 		}
 		select {
@@ -455,11 +497,19 @@ func (s *Server) done(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := s.recordDone(ctx, t, host, task, d); err != nil {
 		var bad badReport
-		if errors.As(err, &bad) {
+		switch {
+		case errors.As(err, &bad):
 			http.Error(w, err.Error(), http.StatusBadRequest)
-			return
+		case errors.Is(err, meta.ErrSwept):
+			s.mu.Lock()
+			if t.task == task {
+				t.task = nil
+			}
+			s.mu.Unlock()
+			http.Error(w, agentapi.ErrSwept, http.StatusConflict)
+		default:
+			http.Error(w, err.Error(), http.StatusServiceUnavailable)
 		}
-		http.Error(w, err.Error(), http.StatusServiceUnavailable)
 		return
 	}
 	s.mu.Lock()
@@ -484,6 +534,9 @@ func (s *Server) recordDone(ctx context.Context, t *tracked, host string, task *
 		return badReport{errors.New("the report is of another snapshot, asset or host")}
 	case len(rep.Changes) > snapshot.MaxChanges:
 		return badReport{fmt.Errorf("a report of more than %d changes", snapshot.MaxChanges)}
+	}
+	if err := s.commit(ctx, t, task, d); err != nil {
+		return err
 	}
 	if err := s.syncCatalog(ctx, t); err != nil {
 		return err
@@ -521,6 +574,98 @@ func (s *Server) recordDone(ctx context.Context, t *tracked, host string, task *
 		}
 	}
 	return nil
+}
+
+// commit checks the manifest an agent sent and commits it to the asset's set, in
+// the task's session. Every chunk it names must be held by the cluster, but those
+// of a snapshot still in the catalog, which collection keeps.
+func (s *Server) commit(ctx context.Context, t *tracked, task *issued, d agentapi.Done) error {
+	if chunk.Sum(d.Manifest) != d.Snapshot {
+		return badReport{errors.New("the manifest is not the snapshot's")}
+	}
+	m, err := manifest.Decode(d.Manifest)
+	if err != nil {
+		return badReport{err}
+	}
+	cl, err := s.cfg.Conn.Chunks(ctx)
+	if err != nil {
+		return err
+	}
+	bs, err := s.cfg.Conn.Meta.Backups(ctx, t.asset.SnapshotSet())
+	if err != nil {
+		return err
+	}
+	kept := map[chunk.Hash]bool{}
+	if len(bs) > 0 {
+		newest := slices.MaxFunc(bs, func(a, b meta.Backup) int { return a.At.Compare(b.At) })
+		if pm, err := client.Open(ctx, cl, newest.ID); err == nil {
+			for _, e := range pm.Entries {
+				for _, h := range e.Chunks {
+					kept[h] = true
+				}
+			}
+		}
+	}
+	var files int
+	var bytes int64
+	var check []chunk.Hash
+	for _, e := range m.Entries {
+		if e.Kind != manifest.File {
+			continue
+		}
+		files++
+		bytes += e.Size
+		for _, h := range e.Chunks {
+			if !kept[h] {
+				kept[h] = true
+				check = append(check, h)
+			}
+		}
+	}
+	missing, err := missingChunks(ctx, cl, check)
+	if err != nil {
+		return err
+	}
+	if len(missing) > 0 {
+		// A sweep since the task was handed out takes chunks no backup names yet; an
+		// agent that lies names chunks it never sent. Either way nothing is committed
+		// and the snapshot is taken again, and the ledger says so.
+		msg := fmt.Sprintf("the manifest of %s names %d chunks the cluster does not hold, %s among them", d.Snapshot, len(missing), missing[0])
+		if _, _, err := t.ledger.Append(ctx, ledger.KindNote, entry.Failure{Note: "chunks missing", Host: task.host, Task: task.id, Error: msg}, nil); err != nil {
+			return err
+		}
+		return fmt.Errorf("%s: %w", msg, meta.ErrSwept)
+	}
+	if err := cl.Put(ctx, d.Snapshot, d.Manifest); err != nil {
+		return err
+	}
+	return s.cfg.Conn.Meta.RecordBackup(ctx, meta.Backup{Set: t.asset.SnapshotSet(), ID: d.Snapshot, Files: files, Bytes: bytes}, task.session)
+}
+
+// missingChunks asks, a few at a time, which chunks of hs the cluster does not hold.
+func missingChunks(ctx context.Context, cl *client.Cluster, hs []chunk.Hash) ([]chunk.Hash, error) {
+	var mu sync.Mutex
+	var missing []chunk.Hash
+	var first error
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, 16)
+	for _, h := range hs {
+		sem <- struct{}{}
+		wg.Go(func() {
+			defer func() { <-sem }()
+			have, err := cl.Has(ctx, h)
+			mu.Lock()
+			defer mu.Unlock()
+			if err != nil && first == nil {
+				first = err
+			}
+			if err == nil && !have {
+				missing = append(missing, h)
+			}
+		})
+	}
+	wg.Wait()
+	return missing, first
 }
 
 func (s *Server) recordCanaries(ctx context.Context, t *tracked, id chunk.Hash, baits []canary.Bait) error {

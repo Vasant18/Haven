@@ -15,8 +15,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Vasant18/ark/client"
 	"github.com/Vasant18/haven/agentapi"
-	"github.com/Vasant18/haven/cluster"
 	"github.com/Vasant18/haven/snapshot"
 )
 
@@ -28,7 +28,6 @@ type Config struct {
 	Token string
 	// Host is the agent's name; it is checked against the token by the control plane.
 	Host string
-	Conn *cluster.Conn
 	// State is the agent's own directory.
 	State string
 	// FullEvery reads every file every this many snapshots (0: 24).
@@ -70,20 +69,31 @@ func Run(ctx context.Context, c Config) error {
 	return nil
 }
 
-// do takes one snapshot and says how it went.
+// do takes one snapshot and says how it went. The stat cache is kept only once
+// the control plane has committed the snapshot.
 func (c Config) do(ctx context.Context, t agentapi.Task) {
 	done := agentapi.Done{Task: t.ID, Asset: t.Asset.Name}
-	r, err := snapshot.Take(ctx, snapshot.Options{Asset: t.Asset, Conn: c.Conn, State: c.State, FullEvery: c.FullEvery, Baits: t.Baits, Host: c.Host})
+	var r snapshot.Result
+	cl, err := client.NewCluster(t.Nodes, t.PutToken, t.Replicas, t.Writes)
+	if err == nil {
+		r, err = snapshot.Build(ctx, snapshot.Options{Asset: t.Asset, State: c.State, FullEvery: c.FullEvery, Baits: t.Baits, Host: c.Host}, cl)
+	}
 	if err != nil {
 		done.Error = err.Error()
 		c.Logf("asset %s: %v", t.Asset.Name, err)
 	} else {
-		done.Snapshot, done.Report = r.ID, &r.Report
-		c.Logf("asset %s: snapshot %s, %d files (%d read, %d sent)", t.Asset.Name, r.ID, r.Report.Files, r.Read, r.Sent)
+		done.Snapshot, done.Manifest, done.Report = r.ID, r.Manifest, &r.Report
+		c.Logf("asset %s: snapshot %s, %d files (%d read, %d sent)", t.Asset.Name, r.ID, r.Files, r.Read, r.Sent)
 	}
 	for attempt, wait := 0, time.Second; attempt < 5 && ctx.Err() == nil; attempt, wait = attempt+1, 2*wait {
 		err := c.report(ctx, done)
 		var gone statusError
+		if err == nil && done.Error == "" {
+			if err := r.Keep(); err != nil {
+				c.Logf("asset %s: the stat cache: %v", t.Asset.Name, err)
+			}
+			return
+		}
 		if err == nil || errors.As(err, &gone) && gone.code < 500 {
 			if err != nil {
 				c.Logf("asset %s: the control plane did not take the report: %v", t.Asset.Name, err)

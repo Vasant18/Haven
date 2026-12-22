@@ -3,8 +3,9 @@
 //
 //	haven-agent -server http://127.0.0.1:17800 -host NAME -state DIR
 //
-// Its token is HAVEN_TOKEN (from haven-server host add); the ARK cluster is
-// ARK_META and ARK_TOKEN, as for ARK's own command.
+// Its token is HAVEN_TOKEN (from haven-server host add). It needs nothing of
+// ARK's: each task says where the chunks go, with a put-only token, and the
+// control plane commits the snapshot.
 package main
 
 import (
@@ -13,11 +14,9 @@ import (
 	"log"
 	"os"
 	"os/signal"
-	"strings"
 	"syscall"
 
 	"github.com/Vasant18/haven/agent"
-	"github.com/Vasant18/haven/cluster"
 )
 
 func main() {
@@ -28,19 +27,17 @@ func main() {
 	state := flag.String("state", "", "the agent's own directory, for its stat cache")
 	full := flag.Int("full-every", 24, "read every file every this many snapshots")
 	flag.Parse()
-	token, urls, arkToken := os.Getenv("HAVEN_TOKEN"), os.Getenv("ARK_META"), os.Getenv("ARK_TOKEN")
+	token := os.Getenv("HAVEN_TOKEN")
 	switch {
 	case *host == "" || *state == "":
 		log.Fatal("-host and -state are needed")
 	case token == "":
 		log.Fatal("HAVEN_TOKEN is the agent's token")
-	case urls == "" || arkToken == "":
-		log.Fatal("ARK_META and ARK_TOKEN say where the ARK cluster is")
 	}
 	if err := os.MkdirAll(*state, 0o700); err != nil {
 		log.Fatal(err)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	agent.Run(ctx, agent.Config{Server: *srv, Token: token, Host: *host, Conn: cluster.Dial(strings.Split(urls, ","), arkToken), State: *state, FullEvery: *full})
+	agent.Run(ctx, agent.Config{Server: *srv, Token: token, Host: *host, State: *state, FullEvery: *full})
 }

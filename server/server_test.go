@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"github.com/Vasant18/ark/chunk"
+	"github.com/Vasant18/ark/client"
+	"github.com/Vasant18/ark/manifest"
 	"github.com/Vasant18/haven/agent"
 	"github.com/Vasant18/haven/agentapi"
 	"github.com/Vasant18/haven/asset"
@@ -61,8 +63,12 @@ type env struct {
 }
 
 func newEnv(t *testing.T) *env {
+	return newEnvWith(t, arktest.Options{})
+}
+
+func newEnvWith(t *testing.T, o arktest.Options) *env {
 	t.Helper()
-	e := &env{t: t, c: arktest.New(t, 3, arktest.Options{}), dir: filepath.Join(t.TempDir(), "cp"), clock: &clock{now: time.Now()}}
+	e := &env{t: t, c: arktest.New(t, 3, o), dir: filepath.Join(t.TempDir(), "cp"), clock: &clock{now: time.Now()}}
 	must(t, Init(e.dir))
 	tok, err := AddHost(e.dir, "laptop")
 	must(t, err)
@@ -84,7 +90,7 @@ func newEnv(t *testing.T) *env {
 
 func (e *env) open() {
 	e.t.Helper()
-	s, err := Open(ctx, Config{Dir: e.dir, Conn: e.c.Conn(), Now: e.clock.Now, MaxWait: time.Second, RetryAfter: time.Minute, Logf: e.t.Logf})
+	s, err := Open(ctx, Config{Dir: e.dir, Conn: e.c.Conn(), Now: e.clock.Now, MaxWait: time.Second, RetryAfter: time.Minute, Logf: e.t.Logf, PutToken: arktest.PutToken})
 	must(e.t, err)
 	e.srv = s
 	if e.http != nil {
@@ -102,7 +108,7 @@ func (e *env) runAgent() {
 	state := e.t.TempDir()
 	go func() {
 		defer close(done)
-		agent.Run(ctx, agent.Config{Server: e.http.URL, Token: e.token, Host: "laptop", Conn: e.c.Conn(), State: state, Wait: 300 * time.Millisecond, Logf: e.t.Logf})
+		agent.Run(ctx, agent.Config{Server: e.http.URL, Token: e.token, Host: "laptop", State: state, Wait: 300 * time.Millisecond, Logf: e.t.Logf})
 	}()
 }
 
@@ -248,10 +254,13 @@ func TestAnAgentIsHeldToItsOwnWorkAndToTheCatalog(t *testing.T) {
 	if tasks := e.srv.claim("laptop"); len(tasks) != 0 {
 		t.Fatalf("a second task while the first is out: %+v", tasks)
 	}
+	// The task holds the put-only token, never the cluster's.
+	if task.PutToken != arktest.PutToken || task.PutToken == arktest.Token || len(task.Nodes) != 3 || task.Writes != 2 {
+		t.Fatalf("%+v", task)
+	}
 	// A real snapshot, so that only the checks below make a report fail.
-	res, err := snapshot.Take(ctx, snapshot.Options{Asset: task.Asset, Conn: e.c.Conn(), State: t.TempDir(), Host: "laptop", Baits: task.Baits})
-	must(t, err)
-	good := agentapi.Done{Task: task.ID, Asset: "docs", Snapshot: res.ID, Report: &res.Report}
+	res := build(t, task)
+	good := agentapi.Done{Task: task.ID, Asset: "docs", Snapshot: res.ID, Manifest: res.Manifest, Report: &res.Report}
 
 	if r := e.do("POST", agentapi.DonePath, other, good); r.StatusCode != 403 {
 		t.Errorf("another host reporting for docs: %d", r.StatusCode)
@@ -267,7 +276,34 @@ func TestAnAgentIsHeldToItsOwnWorkAndToTheCatalog(t *testing.T) {
 	rep.Snapshot = notThere.Snapshot
 	notThere.Report = &rep
 	if r := e.do("POST", agentapi.DonePath, e.token, notThere); r.StatusCode != 400 {
-		t.Errorf("a snapshot the catalog does not have: %d", r.StatusCode)
+		t.Errorf("a manifest that is not the snapshot's: %d", r.StatusCode)
+	}
+	// A manifest naming a chunk nobody stored.
+	m, err := manifest.Decode(res.Manifest)
+	must(t, err)
+	for i, en := range m.Entries {
+		if en.Kind == manifest.File && len(en.Chunks) > 0 {
+			m.Entries[i].Chunks[0] = chunk.Sum([]byte("a chunk nobody stored"))
+			break
+		}
+	}
+	forged, err := manifest.Encode(m)
+	must(t, err)
+	rep3 := res.Report
+	rep3.Snapshot = chunk.Sum(forged)
+	if r := e.do("POST", agentapi.DonePath, e.token, agentapi.Done{Task: task.ID, Asset: "docs", Snapshot: rep3.Snapshot, Manifest: forged, Report: &rep3}); r.StatusCode != 409 {
+		t.Errorf("a manifest naming a chunk the cluster does not hold: %d", r.StatusCode)
+	}
+	var f entry.Failure
+	if notes := e.records(ledger.KindNote); len(notes) != 1 || notes[0].Decode(&f) != nil || f.Note != "chunks missing" {
+		t.Errorf("the missing chunks were not noted: %+v", notes)
+	}
+	// That task is gone; the good report needs the next one.
+	task = e.claimPrepared("laptop")[0]
+	res = build(t, task)
+	good = agentapi.Done{Task: task.ID, Asset: "docs", Snapshot: res.ID, Manifest: res.Manifest, Report: &res.Report}
+	if bs, _ := e.c.Meta.Backups(ctx, "haven/docs"); len(bs) != 0 {
+		t.Fatalf("committed %d backups from refused reports", len(bs))
 	}
 	lying := good
 	rep2 := res.Report
@@ -297,9 +333,28 @@ func TestAnAgentIsHeldToItsOwnWorkAndToTheCatalog(t *testing.T) {
 	}
 }
 
+// build takes a snapshot for a task as an agent does, with the put-only token.
+func build(t *testing.T, task agentapi.Task) snapshot.Result {
+	t.Helper()
+	cl, err := client.NewCluster(task.Nodes, task.PutToken, task.Replicas, task.Writes)
+	must(t, err)
+	res, err := snapshot.Build(ctx, snapshot.Options{Asset: task.Asset, State: t.TempDir(), Host: "laptop", Baits: task.Baits}, cl)
+	must(t, err)
+	return res
+}
+
+func (e *env) claimPrepared(host string) []agentapi.Task {
+	e.t.Helper()
+	tasks := e.srv.claim(host)
+	for i := range tasks {
+		must(e.t, e.srv.prepare(ctx, &tasks[i]))
+	}
+	return tasks
+}
+
 func TestATaskNotReportedOnIsHandedOutAgain(t *testing.T) {
 	e := newEnv(t)
-	first := e.srv.claim("laptop")
+	first := e.claimPrepared("laptop")
 	if len(first) != 1 {
 		t.Fatal(first)
 	}
@@ -308,14 +363,13 @@ func TestATaskNotReportedOnIsHandedOutAgain(t *testing.T) {
 		t.Fatalf("handed out again after 29 minutes: %+v", again)
 	}
 	e.clock.Add(2 * time.Minute)
-	again := e.srv.claim("laptop")
+	again := e.claimPrepared("laptop")
 	if len(again) != 1 || again[0].ID == first[0].ID {
 		t.Fatalf("%+v", again)
 	}
 	// The first task's report is now too late.
-	res, err := snapshot.Take(ctx, snapshot.Options{Asset: first[0].Asset, Conn: e.c.Conn(), State: t.TempDir(), Host: "laptop"})
-	must(t, err)
-	if r := e.do("POST", agentapi.DonePath, e.token, agentapi.Done{Task: first[0].ID, Asset: "docs", Snapshot: res.ID, Report: &res.Report}); r.StatusCode != 409 {
+	res := build(t, again[0])
+	if r := e.do("POST", agentapi.DonePath, e.token, agentapi.Done{Task: first[0].ID, Asset: "docs", Snapshot: res.ID, Manifest: res.Manifest, Report: &res.Report}); r.StatusCode != 409 {
 		t.Errorf("a task handed out again was reported on under its old id: %d", r.StatusCode)
 	}
 }
@@ -413,5 +467,34 @@ func TestTheAssetsPolicyIsSetInARK(t *testing.T) {
 	}
 	if n := len(e.records(ledger.KindAsset)); n != 2 {
 		t.Errorf("the change was recorded %d times", n-1)
+	}
+}
+
+// An upload that a sweep of ARK's collection overlapped is not committed: the
+// agent is told to take it again, and the next task does.
+func TestASweptUploadIsTakenAgain(t *testing.T) {
+	e := newEnvWith(t, arktest.Options{Grace: 300 * time.Millisecond})
+	task := e.claimPrepared("laptop")[0]
+	res := build(t, task)
+	// Something for collection to sweep, and time for it to.
+	cl, err := e.c.Conn().Chunks(ctx)
+	must(t, err)
+	garbage := chunk.Sum([]byte("garbage"))
+	must(t, cl.Put(ctx, garbage, []byte("garbage")))
+	e.waitFor("a sweep", func() bool { return e.c.Held(garbage) == 0 })
+	r := e.do("POST", agentapi.DonePath, e.token, agentapi.Done{Task: task.ID, Asset: "docs", Snapshot: res.ID, Manifest: res.Manifest, Report: &res.Report})
+	if r.StatusCode != 409 {
+		t.Fatalf("a swept upload: %d", r.StatusCode)
+	}
+	if bs, _ := e.c.Meta.Backups(ctx, "haven/docs"); len(bs) != 0 {
+		t.Fatal("a swept upload was committed")
+	}
+	again := e.claimPrepared("laptop")
+	if len(again) != 1 {
+		t.Fatalf("no task after the sweep: %+v", again)
+	}
+	res2 := build(t, again[0])
+	if r := e.do("POST", agentapi.DonePath, e.token, agentapi.Done{Task: again[0].ID, Asset: "docs", Snapshot: res2.ID, Manifest: res2.Manifest, Report: &res2.Report}); r.StatusCode != 204 {
+		t.Fatalf("the snapshot taken again: %d", r.StatusCode)
 	}
 }

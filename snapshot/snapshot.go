@@ -41,7 +41,6 @@ import (
 // Options say what to snapshot and where.
 type Options struct {
 	Asset asset.Asset
-	Conn  *cluster.Conn
 	// State is the agent's own directory, where it keeps the stat cache. If it is
 	// inside the asset's directory it is left out of the snapshot.
 	State string
@@ -57,13 +56,26 @@ type Options struct {
 
 // Result is what a snapshot did.
 type Result struct {
-	ID     chunk.Hash
-	Report Report
+	ID chunk.Hash
+	// Manifest is the snapshot's manifest, as ARK keeps it: its hash is ID.
+	Manifest []byte
+	Files    int
+	Bytes    int64
+	Report   Report
 	// Read files were read; the others came from the stat cache.
 	Read, Reused int
 	// Chunks and bytes sent; the rest the cluster had.
 	Sent      int
 	SentBytes int64
+
+	cachePath string
+	cache     cacheFile
+}
+
+// Keep saves the stat cache of a snapshot once it is committed. A snapshot that is
+// not committed must not be kept: the next would take its chunks for stored.
+func (r *Result) Keep() error {
+	return saveCache(r.cachePath, r.cache)
 }
 
 // Report is the sensor's account of a snapshot, sent with it to the control plane.
@@ -142,8 +154,12 @@ type cacheFile struct {
 	Files map[string]cached `json:"files"`
 }
 
-// Take snapshots the asset and commits it.
-func Take(ctx context.Context, o Options) (Result, error) {
+// Build snapshots the asset into the chunks cs holds: it sends every chunk cs does
+// not have, and returns the manifest, which it does not commit. cs may be a
+// put-only client: Build asks only whether a chunk is held, and stores chunks.
+// Whoever commits the manifest must have begun the upload session before Build
+// ran, as ARK requires, and calls Keep once it is committed.
+func Build(ctx context.Context, o Options, cs client.Chunks) (Result, error) {
 	if o.Now == nil {
 		o.Now = time.Now
 	}
@@ -171,27 +187,49 @@ func Take(ctx context.Context, o Options) (Result, error) {
 	cachePath := filepath.Join(o.State, "cache", a.Name+".json")
 	prev := loadCache(cachePath, a)
 	full := prev.Count%o.FullEvery == 0
-	var w *walk
-	id, err := o.Conn.CommitWith(ctx, a.SnapshotSet(), func(ctx context.Context, cl *client.Cluster) (cluster.Built, error) {
-		w = &walk{root: root, excluded: excluded, prev: prev.Files, full: full, cl: cl}
-		if err := w.run(ctx); err != nil {
-			return cluster.Built{}, err
-		}
-		return cluster.Built{Entries: w.entries, Files: w.files, Bytes: w.bytes}, nil
-	})
+	w := &walk{root: root, excluded: excluded, prev: prev.Files, full: full, cl: cs}
+	if err := w.run(ctx); err != nil {
+		return res, err
+	}
+	raw, err := manifest.Encode(manifest.Manifest{Entries: cluster.WithDirs(w.entries)})
 	if errors.Is(err, manifest.ErrTooBig) {
 		return res, fmt.Errorf("%s has more files than ARK lists in one backup (its manifest is one chunk of %d bytes): %w", a.Path, chunk.Max, err)
 	}
 	if err != nil {
 		return res, err
 	}
+	id := chunk.Sum(raw)
 	rep := w.report(prev.Count == 0 && len(prev.Files) == 0)
 	rep.Asset, rep.Host, rep.Snapshot = a.Name, o.Host, id
 	rep.Started, rep.Finished = started, o.Now().UTC()
 	rep.FullRead, rep.Planted = full, planted
-	res = Result{ID: id, Report: rep, Read: w.read, Reused: w.reused, Sent: w.up.sent, SentBytes: w.up.sentBytes}
-	next := cacheFile{Asset: a.Name, Path: a.Path, Count: prev.Count + 1, Files: w.now}
-	if err := saveCache(cachePath, next); err != nil {
+	return Result{ID: id, Manifest: raw, Files: w.files, Bytes: w.bytes, Report: rep, Read: w.read, Reused: w.reused,
+		Sent: w.up.sent, SentBytes: w.up.sentBytes,
+		cachePath: cachePath, cache: cacheFile{Asset: a.Name, Path: a.Path, Count: prev.Count + 1, Files: w.now}}, nil
+}
+
+// Take snapshots the asset and commits it to its set, holding the cluster's token
+// as conn does, and keeps the stat cache.
+func Take(ctx context.Context, o Options, conn *cluster.Conn) (Result, error) {
+	var res Result
+	id, err := conn.CommitWith(ctx, o.Asset.SnapshotSet(), func(ctx context.Context, cl *client.Cluster) (cluster.Built, error) {
+		var err error
+		if res, err = Build(ctx, o, cl); err != nil {
+			return cluster.Built{}, err
+		}
+		m, err := manifest.Decode(res.Manifest)
+		if err != nil {
+			return cluster.Built{}, err
+		}
+		return cluster.Built{Entries: m.Entries, Files: res.Files, Bytes: res.Bytes}, nil
+	})
+	if err != nil {
+		return res, err
+	}
+	if id != res.ID {
+		return res, fmt.Errorf("committed as %s, built as %s", id, res.ID)
+	}
+	if err := res.Keep(); err != nil {
 		return res, fmt.Errorf("committed as %s, but the stat cache was not saved: %w", id, err)
 	}
 	return res, nil
@@ -224,7 +262,7 @@ type walk struct {
 	excluded func(string) bool
 	prev     map[string]cached
 	full     bool
-	cl       *client.Cluster
+	cl       client.Chunks
 
 	entries []manifest.Entry
 	now     map[string]cached
@@ -512,7 +550,7 @@ func saveCache(p string, c cacheFile) error {
 type uploader struct {
 	ctx    context.Context
 	cancel context.CancelCauseFunc
-	cl     *client.Cluster
+	cl     client.Chunks
 	slots  chan struct{}
 	wg     sync.WaitGroup
 
@@ -522,7 +560,7 @@ type uploader struct {
 	sentBytes int64
 }
 
-func newUploader(ctx context.Context, cl *client.Cluster) *uploader {
+func newUploader(ctx context.Context, cl client.Chunks) *uploader {
 	ctx, cancel := context.WithCancelCause(ctx)
 	return &uploader{ctx: ctx, cancel: cancel, cl: cl, slots: make(chan struct{}, uploads), seen: map[chunk.Hash]bool{}}
 }

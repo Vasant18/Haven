@@ -67,11 +67,11 @@ func setup(t *testing.T) *fixture {
 
 func (f *fixture) take(t *testing.T, o Options) Result {
 	t.Helper()
-	o.Asset, o.Conn, o.Host = f.a, f.c.Conn(), "laptop"
+	o.Asset, o.Host = f.a, "laptop"
 	if o.State == "" {
 		o.State = f.state
 	}
-	r, err := Take(ctx, o)
+	r, err := Take(ctx, o, f.c.Conn())
 	must(t, err)
 	return r
 }
@@ -265,7 +265,7 @@ func TestExclusionsLinksAndTheAgentsOwnDirectoryAreLeftOut(t *testing.T) {
 		t.Error("the cache was not written in the agent's directory")
 	}
 	// An asset inside the agent's directory is refused.
-	if _, err := Take(ctx, Options{Asset: f.a, Conn: f.c.Conn(), State: filepath.Dir(f.dir)}); err == nil {
+	if _, err := Take(ctx, Options{Asset: f.a, State: filepath.Dir(f.dir)}, f.c.Conn()); err == nil {
 		t.Error("an asset inside the agent's directory was snapshotted")
 	}
 	// Exclusions added later are not reported as deletions.
@@ -347,5 +347,33 @@ func TestALostOrForeignCacheMeansReadingEverything(t *testing.T) {
 	}
 	if strings.Contains(string(b), f.dir+"/") {
 		t.Error("the cache holds absolute paths of files")
+	}
+}
+
+// Built with a put-only token, as an agent does: the chunks are stored, nothing is
+// committed, and the stat cache waits until the snapshot is.
+func TestASnapshotBuiltWithAPutOnlyTokenCommitsNothing(t *testing.T) {
+	f := setup(t)
+	o := Options{Asset: f.a, State: f.state, Host: "laptop"}
+	r, err := Build(ctx, o, f.c.PutOnly())
+	must(t, err)
+	if r.Sent == 0 || chunk.Sum(r.Manifest) != r.ID || r.Files != 5 {
+		t.Fatalf("%+v", r)
+	}
+	if bs, _ := f.c.Meta.Backups(ctx, "haven/docs"); len(bs) != 0 {
+		t.Fatal("Build committed a backup")
+	}
+	if _, err := os.Stat(filepath.Join(f.state, "cache", "docs.json")); err == nil {
+		t.Fatal("the stat cache was saved before the snapshot was committed")
+	}
+	// Committed by whoever holds the cluster token, the snapshot restores.
+	cl, _ := f.c.Conn().Chunks(ctx)
+	must(t, cl.Put(ctx, r.ID, r.Manifest))
+	same(t, f.dir, f.restore(t, r.ID))
+	must(t, r.Keep())
+	again, err := Build(ctx, o, f.c.PutOnly())
+	must(t, err)
+	if again.Read != 0 || again.ID != r.ID {
+		t.Errorf("after Keep: read %d", again.Read)
 	}
 }

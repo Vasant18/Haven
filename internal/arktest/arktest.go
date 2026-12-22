@@ -13,14 +13,19 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Vasant18/ark/client"
 	"github.com/Vasant18/ark/meta"
 	"github.com/Vasant18/ark/node"
+	"github.com/Vasant18/ark/place"
 	"github.com/Vasant18/ark/repair"
 	"github.com/Vasant18/haven/cluster"
 )
 
-// Token is the cluster's token.
-const Token = "a-cluster-token-for-tests"
+// Token is the cluster's token, and PutToken a put-only one every node takes.
+const (
+	Token    = "a-cluster-token-for-tests"
+	PutToken = "a-put-only-token-for-tests"
+)
 
 // Node is one storage node.
 type Node struct {
@@ -103,6 +108,7 @@ func (c *Cluster) Add() *Node {
 	must(c.t, err)
 	srv, err := node.NewServer(st, Token)
 	must(c.t, err)
+	must(c.t, srv.AllowPuts(PutToken))
 	srv.ID = n.ID
 	ctx, cancel := context.WithCancel(context.Background())
 	w := repair.NewWorker(n.ID, st, Token)
@@ -130,6 +136,21 @@ func (c *Cluster) Kill(n *Node) {
 // Conn is a fresh connection to the cluster, as another process would make.
 func (c *Cluster) Conn() *cluster.Conn {
 	return cluster.Dial([]string{c.URL}, Token)
+}
+
+// PutOnly is a client for the live storage nodes that holds only the put-only
+// token, as an agent does.
+func (c *Cluster) PutOnly() *client.Cluster {
+	c.t.Helper()
+	var ms []place.Member
+	for _, n := range c.Nodes {
+		if n.h.Load() != nil {
+			ms = append(ms, place.Member{ID: n.ID, URL: n.ts.URL})
+		}
+	}
+	cl, err := client.NewCluster(ms, PutToken, min(3, len(ms)), min(2, len(ms)))
+	must(c.t, err)
+	return cl
 }
 
 // Held is how many live nodes hold the chunk h, by looking at their disks.
