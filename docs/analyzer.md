@@ -53,8 +53,9 @@ the verdict can be read, challenged and replayed.
 |---|---|
 | became random | modified, its changed part random now and not before |
 | renamed random | deleted, and added again under an extra or swapped extension (`q1.xlsx` → `q1.xlsx.locked`, `q1.crypt`), random where it was not |
-| rewrote random | modified, random before and after, with other contents: a photo saved again, or a photo encrypted |
-| unreplaced | deleted, and not replaced: not moved, and not added again under a new or extra extension |
+| rewrote random | modified (or replaced under a new name), random before and after, with other contents: a photo saved again, or a photo encrypted |
+| format lost | random before, and starting as a known kind of file (a JPEG, PNG, PDF, zip, gzip, 7z, SQLite database, git pack, audio, video…), and no longer starting so |
+| unreplaced | deleted, and not replaced: not moved, and not added again under a new or extra extension as a plausible stand-in (a real compressed copy, or one at least half its size; a token file is not) |
 | new random | added, random, in a directory that lost files nothing replaced |
 | zeroed | modified to nothing, or to zeros where it was not |
 | partial | a file of several chunks, some kept and the changed part random where it was not: encryption of only the start, or of every so many blocks |
@@ -62,9 +63,11 @@ the verdict can be read, challenged and replayed.
 | canaries | a canary, where it was planted, changed, moved or gone |
 
 A file that was random and still is (a photo saved again, an archive replaced)
-counts only towards rewrite-random, whose lines are high: a few re-saved photos are
+counts towards rewrite-random, whose lines are high: a few re-saved photos are
 nothing, a whole library rewritten at once is how encrypting photos looks, since
-each photo was random before. A text turned into another text, a file moved, a file
+each photo was random before. What tells an encrypted photo from one saved again,
+one at a time, is its signature: a JPEG saved again starts as a JPEG, encrypted it
+does not. That is format-lost, with lines as low as encrypt-in-place's. A text turned into another text, a file moved, a file
 replaced by its compressed copy, and a random file downloaded where nothing was lost
 count for nothing.
 
@@ -80,8 +83,9 @@ count for nothing.
 | delete-and-write | the fewer of unreplaced and new random | 10 | 25 |
 | wipe | zeroed | 3 | 10 |
 | partial | partial | 2 | 4 |
+| format-lost | format lost | 2 | 5 |
 | rewrite-random | rewrote random | 20 | 50 |
-| burn | became random, renamed random, partial and zeroed, over the last day | 10 | 20 |
+| burn | became random, renamed random, format lost, partial and zeroed, over the last day | 10 | 20 |
 | mass-change | files rewritten or deleted (files added destroy nothing) | 200 (40 points) | never alone |
 
 The lines in the table are **floors**. Once an asset has a baseline, a rule's lines
@@ -201,9 +205,13 @@ attacker's), and the canaries touched.
 - Five rounds of three files: every round suspect or worse, never teaching, the
   line never moving; infected by the burn by the end.
 - A mass change of 400 files rewritten: suspect; 400 files added: clean.
-- 80 photos rewritten at once with other random contents: infected; 15: clean.
-- Photos replaced by compressed copies, with new photos beside them: no
-  delete-and-write.
+- 80 random files rewritten at once with other random contents: infected; 15:
+  clean. 60 random files renamed and encrypted: infected, the same way.
+- Six photos that no longer start as JPEGs: infected by format-lost; ten saved
+  again: clean. Two photos an hour: infected by the burn within twelve hours.
+- Photos replaced by copies their size, with new photos beside them: no
+  delete-and-write. Token files left where documents were, with the ciphertext
+  under random names beside them: infected by delete-and-write.
 - A report that does not match ARK: suspect; one on another pair of snapshots: not
   compared.
 - A build server's own hundred-file rewrite: clean there, infected on a laptop.

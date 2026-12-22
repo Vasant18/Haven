@@ -33,6 +33,10 @@ var rules = []rule{
 		"%d files emptied or filled with zeros"},
 	{"partial", func(s entry.Stats) int { return s.Partial }, 2, 4,
 		"%d large files with part of their contents turned random and the rest kept"},
+	// A photo or an archive encrypted is as random as it was, but it no longer
+	// starts as a photo or an archive.
+	{"format-lost", func(s entry.Stats) int { return s.FormatLost }, 2, 5,
+		"%d photos, archives or other files of a known kind no longer start as one"},
 	// Encrypting what was random already (photos, archives) looks like nothing new
 	// file by file; all of them rewritten at once does not.
 	{"rewrite-random", func(s entry.Stats) int { return s.RewroteRandom }, 20, 50,
@@ -155,7 +159,9 @@ func judge(v *entry.Verdict, in Input, a *analysis) {
 	}
 
 	// Burn: what turned random over the last day, against what usually does.
-	burnOf := func(st entry.Stats) int { return st.BecameRandom + st.RenamedRandom + st.Partial + st.Zeroed }
+	burnOf := func(st entry.Stats) int {
+		return st.BecameRandom + st.RenamedRandom + st.Partial + st.Zeroed + st.FormatLost
+	}
 	day := burnOf(s)
 	for _, h := range in.History {
 		if !h.At.IsZero() && in.Cur.At.Sub(h.At) < 24*time.Hour && h.At.Before(in.Cur.At) {
@@ -181,7 +187,7 @@ func judge(v *entry.Verdict, in Input, a *analysis) {
 		burnS, burnI = math.Max(10, math.Ceil(2*perDay+5)), math.Max(20, math.Ceil(4*perDay+10))
 	}
 	add(entry.Finding{Rule: "burn", Points: points(day, burnS, burnI), Count: day, Line: burnI,
-		Says: fmt.Sprintf("%d files turned random, emptied or partly encrypted in the last day", day)}, false)
+		Says: fmt.Sprintf("%d files turned random, lost their format, emptied or partly encrypted in the last day", day)}, false)
 
 	// Far more rewritten or deleted than ever before: worth a look, never an attack
 	// by itself. Files added destroy nothing, and do not count.

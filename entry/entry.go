@@ -125,6 +125,9 @@ type Stats struct {
 	BecameRandom int `json:"became_random"`
 	// RewroteRandom: modified files random before and after, with other contents.
 	RewroteRandom int `json:"rewrote_random"`
+	// FormatLost: files that were random and started as a known kind of file (a
+	// photo, an archive), and no longer start so.
+	FormatLost int `json:"format_lost"`
 	// RenamedRandom: files deleted and added again under a new or extra extension,
 	// random where they were not.
 	RenamedRandom int `json:"renamed_random"`

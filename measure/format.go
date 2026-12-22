@@ -1,0 +1,47 @@
+package measure
+
+import "bytes"
+
+// formats are file signatures: what a file of each kind starts with.
+var formats = []struct {
+	name  string
+	at    int
+	magic []byte
+}{
+	{"jpeg", 0, []byte{0xff, 0xd8, 0xff}},
+	{"png", 0, []byte("\x89PNG\r\n\x1a\n")},
+	{"gif", 0, []byte("GIF8")},
+	{"webp", 8, []byte("WEBP")},
+	{"tiff", 0, []byte("II*\x00")},
+	{"tiff", 0, []byte("MM\x00*")},
+	{"heic", 4, []byte("ftypheic")},
+	{"mp4", 4, []byte("ftyp")},
+	{"pdf", 0, []byte("%PDF-")},
+	{"zip", 0, []byte("PK\x03\x04")},
+	{"gzip", 0, []byte{0x1f, 0x8b}},
+	{"7z", 0, []byte("7z\xbc\xaf\x27\x1c")},
+	{"rar", 0, []byte("Rar!\x1a\x07")},
+	{"xz", 0, []byte("\xfd7zXZ\x00")},
+	{"zstd", 0, []byte{0x28, 0xb5, 0x2f, 0xfd}},
+	{"bzip2", 0, []byte("BZh")},
+	{"sqlite", 0, []byte("SQLite format 3\x00")},
+	{"git-pack", 0, []byte("PACK")},
+	{"ole", 0, []byte{0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1}},
+	{"elf", 0, []byte("\x7fELF")},
+	{"mp3", 0, []byte("ID3")},
+	{"flac", 0, []byte("fLaC")},
+	{"ogg", 0, []byte("OggS")},
+	{"wav", 8, []byte("WAVE")},
+}
+
+// Format names the kind of file b starts as, by its signature, or is "" for none
+// known. A photo, an archive or a document of a known kind keeps its signature
+// when it is saved again; encrypted, it loses it.
+func Format(b []byte) string {
+	for _, f := range formats {
+		if len(b) >= f.at+len(f.magic) && bytes.Equal(b[f.at:f.at+len(f.magic)], f.magic) {
+			return f.name
+		}
+	}
+	return ""
+}

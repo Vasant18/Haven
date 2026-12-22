@@ -21,6 +21,8 @@ type sample struct {
 	Compressed bool
 	Zero       bool // every byte of it is zero
 	Size       int
+	// Format is the kind of file the chunk starts as, if it is a file's first.
+	Format string
 }
 
 // Cache remembers what chunks measured as, so the old side of a change, which was
@@ -72,7 +74,7 @@ func measureSample(b []byte) sample {
 		}
 	}
 	compressed := measure.Compressed(b)
-	return sample{Entropy: measure.Entropy(b), Random: measure.Random(b) && !compressed, Compressed: compressed, Zero: zero, Size: len(b)}
+	return sample{Entropy: measure.Entropy(b), Random: measure.Random(b) && !compressed, Compressed: compressed, Zero: zero, Size: len(b), Format: measure.Format(b)}
 }
 
 // sampler reads chunks, a few at a time, within a budget of bytes.

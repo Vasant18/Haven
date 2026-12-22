@@ -101,6 +101,11 @@ type Measured struct {
 	Compressed bool `json:"compressed,omitempty"`
 	Zeroed     bool `json:"zeroed,omitempty"`
 	Partial    bool `json:"partial,omitempty"`
+	// Format and OldFormat are the kinds of file it started as, when its first
+	// chunk changed; FormatLost is a file that was random and lost its kind.
+	Format     string `json:"format,omitempty"`
+	OldFormat  string `json:"old_format,omitempty"`
+	FormatLost bool   `json:"format_lost,omitempty"`
 }
 
 // NoteSeen is a ransom note, and where its copies are.
@@ -195,14 +200,6 @@ func (a *analysis) run(ctx context.Context) error {
 		}
 	}
 	before := files(a.in.Prev.Manifest)
-	// Directories that lost files nothing replaced.
-	lostFiles := map[string]bool{}
-	for _, d := range deleted {
-		if !used[d] {
-			a.stats.Unreplaced++
-			lostFiles[path.Dir(d)] = true
-		}
-	}
 
 	var todo []change
 	for _, c := range changes {
@@ -252,7 +249,23 @@ func (a *analysis) run(ctx context.Context) error {
 	if err := errors.Join(errs...); err != nil {
 		return err
 	}
-	var became, rewrote, renamed, newRandom, zeroed, partial int
+	// A deleted file was replaced if a move took its place, or a copy under a new
+	// or extra extension that is a plausible stand-in for it: a real compressed copy,
+	// or one at least half its size. A token file in its place is not.
+	replaced := map[string]bool{}
+	for i, m := range results {
+		if done[i] && m.From != "" && (m.Compressed || 2*m.Size >= m.OldSize) {
+			replaced[m.From] = true
+		}
+	}
+	lostFiles := map[string]bool{}
+	for _, d := range deleted {
+		if !replaced[d] {
+			a.stats.Unreplaced++
+			lostFiles[path.Dir(d)] = true
+		}
+	}
+	var became, rewrote, renamed, newRandom, zeroed, partial, formatLost int
 	for i, m := range results {
 		if !done[i] {
 			a.unmeasured++
@@ -260,6 +273,10 @@ func (a *analysis) run(ctx context.Context) error {
 		}
 		a.stats.Measured++
 		a.measured = append(a.measured, m)
+		if m.FormatLost {
+			formatLost++
+			a.example("format-lost", m.Path)
+		}
 		switch {
 		case m.Partial:
 			partial++
@@ -276,6 +293,9 @@ func (a *analysis) run(ctx context.Context) error {
 		case m.Kind == "added" && m.From != "" && m.Random && !m.WasRandom:
 			renamed++
 			a.example("encrypt-and-rename", m.Path)
+		case m.Kind == "added" && m.From != "" && m.Random && m.WasRandom:
+			rewrote++
+			a.example("rewrite-random", m.Path)
 		case m.Kind == "added" && m.From == "" && m.Random && lostFiles[path.Dir(m.Path)]:
 			newRandom++
 			a.example("delete-and-write", m.Path)
@@ -283,7 +303,7 @@ func (a *analysis) run(ctx context.Context) error {
 	}
 	up := func(n int) int { return int(math.Round(float64(n) * scale)) }
 	a.stats.BecameRandom, a.stats.RenamedRandom, a.stats.NewRandom = up(became), up(renamed), up(newRandom)
-	a.stats.RewroteRandom = up(rewrote)
+	a.stats.RewroteRandom, a.stats.FormatLost = up(rewrote), up(formatLost)
 	a.stats.Zeroed += up(zeroed)
 	a.stats.Partial = up(partial)
 	a.stats.Measured = len(a.measured)
@@ -329,6 +349,10 @@ func (a *analysis) measure(ctx context.Context, c change, pairedOld manifest.Ent
 		m.Entropy, m.OldEntropy, m.Random, m.WasRandom, m.Compressed = round(ns.Entropy), round(os.Entropy), ns.Random, os.Random, ns.Compressed
 		m.Zeroed = ns.Zero && !os.Zero
 		m.Partial = len(c.new.Chunks) >= 2 && kept && ns.Random && !os.Random
+		if at == 0 && oldAt == 0 {
+			m.Format, m.OldFormat = ns.Format, os.Format
+			m.FormatLost = os.Random && os.Format != "" && ns.Format != os.Format
+		}
 		return m, nil
 	}
 	// Added.
@@ -345,6 +369,8 @@ func (a *analysis) measure(ctx context.Context, c change, pairedOld manifest.Ent
 				return m, err
 			}
 			m.OldEntropy, m.WasRandom = round(os.Entropy), os.Random
+			m.Format, m.OldFormat = ns.Format, os.Format
+			m.FormatLost = os.Random && os.Format != "" && ns.Format != os.Format
 		}
 	}
 	return m, nil

@@ -719,3 +719,132 @@ func (c *countingStore) Get(ctx context.Context, h chunk.Hash) ([]byte, error) {
 	c.n++
 	return c.store.Get(ctx, h)
 }
+
+// Photos encrypted where they are look, file by file, like photos saved again:
+// random before and after. All of them at once is an attack; a few is not.
+func TestRandomFilesRewrittenAtOnceAreCaught(t *testing.T) {
+	f := base()
+	for i := range 80 {
+		f[fmt.Sprintf("library/img-%03d.bin", i)] = random(uint64(9000+i), 60<<10)
+	}
+	w := newWorld(t, f)
+	w.snap()
+	w.warm(Learn + 1)
+	for i, p := range w.matching("library/")[:15] {
+		w.files[p] = random(uint64(100+i), 60<<10)
+	}
+	v, _ := w.snap()
+	want(t, v, entry.Clean, "")
+	for i, p := range w.matching("library/") {
+		w.files[p] = random(uint64(200+i), 60<<10)
+	}
+	v, _ = w.snap()
+	want(t, v, entry.Infected, "rewrite-random")
+}
+
+// A file replaced by its compressed copy, or by a copy its size, is not a file
+// lost; new random files beside it are not written over a loss.
+func TestFilesReplacedAreNotLost(t *testing.T) {
+	w := warmed(t)
+	for i, p := range w.matching("photos/") {
+		w.files[p+".gz"] = random(uint64(4000+i), len(w.files[p]))
+		delete(w.files, p)
+	}
+	for i := range 12 {
+		w.files[fmt.Sprintf("photos/new-%02d.jpg", i)] = random(uint64(4100+i), 50<<10)
+	}
+	v, _ := w.snap()
+	if _, ok := finding(v, "delete-and-write"); ok || v.Stats.Unreplaced != 0 {
+		t.Fatalf("%+v %+v", v.Stats, v.Findings)
+	}
+}
+
+// A token file left where each one was, and the ciphertext written under random
+// names beside them: the deletions are not replaced, and it is delete-and-write.
+func TestTokenStandInsDoNotHideALoss(t *testing.T) {
+	w := warmed(t)
+	for i, p := range w.matching("docs/report-")[:40] {
+		w.files[p+".gz"] = []byte("x")
+		w.files[fmt.Sprintf("docs/%x.dat", random(uint64(i), 8))] = random(uint64(900+i), len(w.files[p]))
+		delete(w.files, p)
+	}
+	v, _ := w.snap()
+	want(t, v, entry.Infected, "delete-and-write")
+	if v.Stats.Unreplaced != 40 {
+		t.Errorf("unreplaced %d", v.Stats.Unreplaced)
+	}
+}
+
+// Random files renamed and encrypted are rewritten random files, as encrypted where
+// they lay would be.
+func TestRandomFilesRenamedAndEncryptedCount(t *testing.T) {
+	f := base()
+	for i := range 60 {
+		f[fmt.Sprintf("vault/blob-%02d.bin", i)] = random(uint64(8000+i), 30<<10)
+	}
+	w := newWorld(t, f)
+	w.snap()
+	w.warm(Learn + 1)
+	for i, p := range w.matching("vault/") {
+		w.files[p+".locked"] = random(uint64(8100+i), 30<<10)
+		delete(w.files, p)
+	}
+	v, _ := w.snap()
+	want(t, v, entry.Infected, "rewrite-random")
+}
+
+// A photo encrypted keeps nothing of what makes it a photo: it no longer starts as
+// one. A photo saved again does.
+func TestPhotosThatLoseTheirFormatAreCaught(t *testing.T) {
+	jpeg := func(seed uint64, n int) []byte {
+		b := random(seed, n)
+		copy(b, []byte{0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 'J', 'F', 'I', 'F'})
+		return b
+	}
+	f := base()
+	for i := range 30 {
+		f[fmt.Sprintf("album/img-%02d.jpg", i)] = jpeg(uint64(7700+i), 50<<10)
+	}
+	w := newWorld(t, f)
+	w.snap()
+	w.warm(Learn + 1)
+	for i, p := range w.matching("album/")[:10] {
+		w.files[p] = jpeg(uint64(7800+i), 50<<10)
+	}
+	v, _ := w.snap()
+	want(t, v, entry.Clean, "")
+	for i, p := range w.matching("album/")[:6] {
+		w.files[p] = random(uint64(7900+i), 50<<10)
+	}
+	v, ev := w.snap()
+	want(t, v, entry.Infected, "format-lost")
+	if !slices.ContainsFunc(ev.Files, func(m Measured) bool { return m.FormatLost && m.OldFormat == "jpeg" }) {
+		t.Error("no file measured as having lost its format")
+	}
+}
+
+// A slow attack on photos, two a snapshot, is a burn of lost formats.
+func TestASlowAttackOnPhotosBurns(t *testing.T) {
+	jpeg := func(seed uint64, n int) []byte {
+		b := random(seed, n)
+		copy(b, []byte{0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 'J', 'F', 'I', 'F'})
+		return b
+	}
+	f := base()
+	for i := range 60 {
+		f[fmt.Sprintf("album/img-%02d.jpg", i)] = jpeg(uint64(6700+i), 40<<10)
+	}
+	w := newWorld(t, f)
+	w.snap()
+	w.warm(Learn + 1)
+	album := w.matching("album/")
+	for k := range 12 {
+		for i := range 2 {
+			w.files[album[2*k+i]] = random(uint64(6800+2*k+i), 40<<10)
+		}
+		if v, _ := w.snap(); v.Verdict == entry.Infected {
+			return
+		}
+	}
+	t.Fatal("two photos an hour for twelve hours never called infected")
+}

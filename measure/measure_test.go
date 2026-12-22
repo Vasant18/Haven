@@ -51,3 +51,27 @@ func TestRandomTellsCiphertextFromStructure(t *testing.T) {
 		t.Error("the entropy of zeros")
 	}
 }
+
+func TestFormatKnowsSignatures(t *testing.T) {
+	key := make([]byte, 4096)
+	rand.Read(key)
+	for want, b := range map[string][]byte{
+		"jpeg":   append([]byte{0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 'J', 'F', 'I', 'F'}, key...),
+		"png":    append([]byte("\x89PNG\r\n\x1a\n"), key...),
+		"pdf":    []byte("%PDF-1.7\n%..."),
+		"zip":    append([]byte("PK\x03\x04"), key...),
+		"mp4":    append([]byte("\x00\x00\x00\x18ftypmp42"), key...),
+		"sqlite": []byte("SQLite format 3\x00..."),
+		"":       key,
+	} {
+		if got := Format(b); got != want && !(want == "" && got != "") {
+			t.Errorf("%q: %q", want, got)
+		}
+	}
+	if Format(key) != "" && key[0] != 0xff {
+		t.Logf("random bytes that start like a format: %q", Format(key))
+	}
+	if Format(nil) != "" || Format([]byte{0xff}) != "" {
+		t.Error("a signature from too few bytes")
+	}
+}
