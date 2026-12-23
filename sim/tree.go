@@ -26,17 +26,52 @@ type Tree struct {
 	dirty map[string]bool
 	cut   map[string]manifest.Entry
 	store *Store
+
+	// Attacking says the attack is the one changing the tree, not honest work.
+	Attacking bool
+	// What the attack wrote, and what honest work did, as the truth to hold a
+	// recovery to.
+	taint   map[string][]byte   // a file the attack wrote: the start of what it wrote
+	byHand  map[string]bool     // set or deleted by honest work since the last manifest
+	gone    map[string]bool     // deleted by honest work since the last manifest
+	Attack  map[chunk.Hash]bool // chunks the attack wrote that no honest contents have
+	honest  map[chunk.Hash]bool
+	Honest  map[string]Version // each file's latest honest version
+	snapped int
+}
+
+// Version is a file's contents as of a snapshot, or its deletion.
+type Version struct {
+	At     int
+	Chunks string // the chunks' hashes, joined
+	Gone   bool
 }
 
 // NewTree is an empty tree whose chunks go to store.
 func NewTree(store *Store) *Tree {
-	return &Tree{files: map[string][]byte{}, dirty: map[string]bool{}, cut: map[string]manifest.Entry{}, store: store}
+	return &Tree{files: map[string][]byte{}, dirty: map[string]bool{}, cut: map[string]manifest.Entry{}, store: store,
+		taint: map[string][]byte{}, byHand: map[string]bool{}, gone: map[string]bool{}, Attack: map[chunk.Hash]bool{}, honest: map[chunk.Hash]bool{}, Honest: map[string]Version{}}
 }
 
 // Set gives a file new contents.
 func (t *Tree) Set(p string, b []byte) {
 	t.files[p] = b
 	t.dirty[p] = true
+	switch {
+	case t.Attacking && len(b) == 0:
+		// Nothing written: no prefix of it to follow.
+		delete(t.taint, p)
+		delete(t.byHand, p)
+	case t.Attacking:
+		t.taint[p] = bytes.Clone(b[:min(len(b), 64)])
+		delete(t.byHand, p)
+	case t.taint[p] != nil && bytes.HasPrefix(b, t.taint[p]):
+		// Honest work on what the attack wrote: still the attack's.
+	default:
+		delete(t.taint, p)
+		t.byHand[p] = true
+	}
+	delete(t.gone, p)
 }
 
 // Delete removes a file.
@@ -44,6 +79,12 @@ func (t *Tree) Delete(p string) {
 	delete(t.files, p)
 	delete(t.cut, p)
 	delete(t.dirty, p)
+	delete(t.taint, p)
+	if !t.Attacking {
+		t.byHand[p], t.gone[p] = true, true
+	} else {
+		delete(t.byHand, p)
+	}
 }
 
 // Get is a file's contents.
@@ -85,9 +126,31 @@ func (t *Tree) Manifest(excluded func(string) bool) (manifest.Manifest, chunk.Ha
 				return nil
 			})
 			t.cut[p] = e
+			for _, h := range e.Chunks {
+				// First seen decides: the attack's chunks moved or copied by honest
+				// work are still the attack's.
+				switch {
+				case t.taint[p] != nil && !t.honest[h]:
+					t.Attack[h] = true
+				case t.taint[p] == nil && !t.Attack[h]:
+					t.honest[h] = true
+				}
+			}
 		}
 		entries = append(entries, e)
 	}
+	for p := range t.byHand {
+		if excluded != nil && excluded(p) {
+			continue
+		}
+		if t.gone[p] {
+			t.Honest[p] = Version{At: t.snapped, Gone: true}
+		} else if e, ok := t.cut[p]; ok && t.taint[p] == nil && !slices.ContainsFunc(e.Chunks, func(h chunk.Hash) bool { return t.Attack[h] }) {
+			t.Honest[p] = Version{At: t.snapped, Chunks: Key(e.Chunks)}
+		}
+	}
+	t.byHand, t.gone = map[string]bool{}, map[string]bool{}
+	t.snapped++
 	t.dirty = map[string]bool{}
 	raw, err := manifest.Encode(manifest.Manifest{Entries: cluster.WithDirs(entries)})
 	if err != nil {
@@ -95,6 +158,15 @@ func (t *Tree) Manifest(excluded func(string) bool) (manifest.Manifest, chunk.Ha
 	}
 	m, err := manifest.Decode(raw)
 	return m, chunk.Sum(raw), err
+}
+
+// Key joins chunks' hashes, to compare contents.
+func Key(hs []chunk.Hash) string {
+	var b strings.Builder
+	for _, h := range hs {
+		b.Write(h[:])
+	}
+	return b.String()
 }
 
 // Store is chunks in memory, standing in for ARK.

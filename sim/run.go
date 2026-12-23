@@ -9,10 +9,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Vasant18/ark/chunk"
+	"github.com/Vasant18/ark/manifest"
 	"github.com/Vasant18/haven/analyze"
 	"github.com/Vasant18/haven/asset"
 	"github.com/Vasant18/haven/canary"
 	"github.com/Vasant18/haven/entry"
+	"github.com/Vasant18/haven/plan"
 )
 
 // Options say how long a run is.
@@ -50,11 +53,37 @@ type Outcome struct {
 	// Before the start: verdicts not clean while the baseline was learned, and
 	// after.
 	LearningAlarms, Alarms int
+
+	// The recovery that would be planned after the run, for an attack.
+	Planned bool
+	// CleanPoint counts snapshots from Start, as the others do: -1 is the snapshot
+	// just before the attack began.
+	CleanPoint int
+	// Tainted is how many files in the plan hold something the attack wrote.
+	Tainted int
+	// HonestAfter is how many files honest work changed (or deleted) after the
+	// clean point; HonestKept, how many of those the plan has in their latest
+	// honest version. Restoring the plain clean point would keep none.
+	HonestAfter, HonestKept int
+	// Destroyed is how many files the attack destroyed in all, and Recoverable how
+	// many of those a snapshot before the attack held (a file made and destroyed in
+	// the same hour never had a clean copy); Undone, how many of those the plan puts
+	// back, or leaves deleted where honest work deleted them.
+	Destroyed, Recoverable, Undone int
+	// With the files waiting for review taken too.
+	TaintedWithReview, HonestKeptWithReview, UndoneWithReview int
+	// Cost is the plan's own account.
+	Cost plan.Cost
 }
 
 // Run runs a profile, with an attack or a noise or neither, and judges every
 // snapshot.
 func Run(p Profile, a *Attack, n *Noise, o Options) (Outcome, error) {
+	out, _, _, err := run(p, a, n, o)
+	return out, err
+}
+
+func run(p Profile, a *Attack, n *Noise, o Options) (Outcome, *Tree, plan.Plan, error) {
 	if o.Warm == 0 {
 		o.Warm = 24
 	}
@@ -89,6 +118,7 @@ func Run(p Profile, a *Attack, n *Noise, o Options) (Outcome, error) {
 	at := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
 	var targets []string
 	destroyed := map[string]bool{}
+	var snaps []plan.Snapshot
 	for i := range o.Warm + o.After {
 		if i > 0 {
 			p.Step(t, r, i)
@@ -107,24 +137,27 @@ func Run(p Profile, a *Attack, n *Noise, o Options) (Outcome, error) {
 			}
 		}
 		if a != nil && i >= o.Warm {
+			t.Attacking = true
 			for _, f := range a.Step(t, ra, i-o.Warm, targets) {
 				destroyed[f] = true
 			}
+			t.Attacking = false
 		}
 		m, id, err := t.Manifest(as.Excluded)
 		if err != nil {
-			return out, err
+			return out, nil, plan.Plan{}, err
 		}
 		cur := analyze.Snapshot{ID: id, At: at, Manifest: m}
 		in := analyze.Input{Asset: as, Prev: prev, Cur: cur, Chunks: store, Cache: cache, History: out.Verdicts}
 		if i > 0 {
 			in.Canaries = planted
 		}
-		v, _, err := analyze.Analyze(context.Background(), in)
+		v, ev, err := analyze.Analyze(context.Background(), in)
 		if err != nil {
-			return out, err
+			return out, nil, plan.Plan{}, err
 		}
 		out.Verdicts = append(out.Verdicts, v)
+		snaps = append(snaps, plan.Snapshot{ID: id, At: cur.At, Manifest: m, Verdict: v, Evidence: &ev})
 		prev, at = &cur, at.Add(p.Every)
 		rel := i - o.Warm
 		switch {
@@ -147,15 +180,84 @@ func Run(p Profile, a *Attack, n *Noise, o Options) (Outcome, error) {
 	if out.FirstInfected < 0 {
 		out.Damaged = len(destroyed)
 	}
-	// The onset: walking back from the newest clean snapshot, the first that is not.
-	for i := len(out.Verdicts) - 1; i >= 0; i-- {
-		if out.Verdicts[i].Verdict != entry.Clean {
-			out.Onset = i - o.Warm
-		} else if out.Onset != -1 {
-			break
+	inc, err := plan.Find(snaps, plan.Options{Margin: as.Policy.Margin})
+	if err == nil {
+		out.Onset = inc.Onset - o.Warm
+	}
+	if a == nil || err != nil {
+		return out, t, plan.Plan{}, nil
+	}
+	pl, err := plan.Hybrid(snaps, inc, planted)
+	if err != nil {
+		return out, t, pl, nil
+	}
+	out.Planned, out.CleanPoint, out.Cost = true, inc.CleanPoint-o.Warm, pl.Cost
+	score := func(m manifest.Manifest) (map[string]string, int, int) {
+		tree := map[string]string{}
+		tainted, kept := 0, 0
+		for _, e := range m.Entries {
+			if e.Kind != manifest.File {
+				continue
+			}
+			tree[e.Path] = Key(e.Chunks)
+			if slices.ContainsFunc(e.Chunks, func(h chunk.Hash) bool { return t.Attack[h] }) {
+				tainted++
+			}
+		}
+		for path, v := range t.Honest {
+			if v.At <= inc.CleanPoint {
+				continue
+			}
+			if got, ok := tree[path]; v.Gone && !ok || !v.Gone && ok && got == v.Chunks {
+				kept++
+			}
+		}
+		return tree, tainted, kept
+	}
+	for _, v := range t.Honest {
+		if v.At > inc.CleanPoint {
+			out.HonestAfter++
 		}
 	}
-	return out, nil
+	tree, tainted, kept := score(pl.Tree)
+	out.Tainted, out.HonestKept = tainted, kept
+	reviewTree, taintedR, keptR := score(pl.WithReview)
+	out.TaintedWithReview, out.HonestKeptWithReview = taintedR, keptR
+	out.Destroyed = len(destroyed)
+	before := map[string]bool{}
+	for _, e := range snaps[o.Warm-1].Manifest.Entries {
+		before[e.Path] = true
+	}
+	undone := func(tree map[string]string, path string) bool {
+		got, ok := tree[path]
+		h, honest := t.Honest[path]
+		return honest && h.Gone && !ok || ok && !taintedKey(got, t.Attack)
+	}
+	for path := range destroyed {
+		if !before[path] {
+			continue
+		}
+		out.Recoverable++
+		if undone(tree, path) {
+			out.Undone++
+		}
+		if undone(reviewTree, path) {
+			out.UndoneWithReview++
+		}
+	}
+	return out, t, pl, nil
+}
+
+// taintedKey says whether joined chunk hashes hold one the attack wrote.
+func taintedKey(k string, attack map[chunk.Hash]bool) bool {
+	for i := 0; i+32 <= len(k); i += 32 {
+		var h chunk.Hash
+		copy(h[:], k[i:i+32])
+		if attack[h] {
+			return true
+		}
+	}
+	return false
 }
 
 // plant puts the baits in the tree as the agent does: in the directory and the

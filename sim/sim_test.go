@@ -32,6 +32,18 @@ func TestTheEvaluationHolds(t *testing.T) {
 		if o.LearningAlarms+o.Alarms > 0 {
 			t.Errorf("%s/%s seed %d: %d alarms before it began", o.Profile, o.Attack, o.Seed, o.LearningAlarms+o.Alarms)
 		}
+		switch {
+		case !o.Planned:
+			t.Errorf("%s/%s seed %d: no plan", o.Profile, o.Attack, o.Seed)
+		case o.CleanPoint >= 0:
+			t.Errorf("%s/%s seed %d: the clean point is %d, at or after the attack began", o.Profile, o.Attack, o.Seed, o.CleanPoint)
+		case o.Tainted > 0 || o.TaintedWithReview > 0:
+			t.Errorf("%s/%s seed %d: the plan holds the attack's work in %d files (%d with review)", o.Profile, o.Attack, o.Seed, o.Tainted, o.TaintedWithReview)
+		case o.UndoneWithReview != o.Recoverable:
+			t.Errorf("%s/%s seed %d: %d of %d destroyed files undone, with review", o.Profile, o.Attack, o.Seed, o.UndoneWithReview, o.Recoverable)
+		case o.HonestKeptWithReview == 0 && o.HonestAfter > 0:
+			t.Errorf("%s/%s seed %d: no honest work kept", o.Profile, o.Attack, o.Seed)
+		}
 	}
 	for _, o := range ev.Noises {
 		if v := o.Verdicts[o.Start]; v.Verdict == entry.Infected {

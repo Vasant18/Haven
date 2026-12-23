@@ -143,6 +143,34 @@ func (ev Evaluation) Markdown() string {
 		}
 		fmt.Fprintf(&b, "| %s | %s | %d/%d | %s | %s | %.0f%% | %s | %s |\n", g[0].Profile, g[0].Attack, caught, len(g), spread(sus), spread(inf), pct, spread(onset), strings.Join(rs, ", "))
 	}
+	b.WriteString("\n### Recovery: the plan made after each attack\n\nThe clean point is counted as the snapshots are: -1 is the snapshot just before the attack began. A plan holds the attack's work if any file in it has a chunk the attack wrote. Damage undone counts the files the attack destroyed that a snapshot from before it held. Honest work kept counts the files honest work changed or deleted after the clean point that the plan has in their latest honest version: restoring the plain clean point keeps none. With review, the files waiting for a person are taken too.\n\n| Profile | Attack | Clean point | Plans holding the attack's work | Damage undone | with review | Honest work kept | with review |\n|---|---|---|---|---|---|---|---|\n")
+	for _, g := range group(ev.Attacks, func(o Outcome) string { return o.Profile + "/" + o.Attack }) {
+		var cps []int
+		tainted, undone, undoneR, recoverable, kept, keptR, after, planned := 0, 0, 0, 0, 0, 0, 0, 0
+		for _, o := range g {
+			if !o.Planned {
+				continue
+			}
+			planned++
+			cps = append(cps, o.CleanPoint)
+			if o.Tainted+o.TaintedWithReview > 0 {
+				tainted++
+			}
+			undone += o.Undone
+			undoneR += o.UndoneWithReview
+			recoverable += o.Recoverable
+			kept += o.HonestKept
+			keptR += o.HonestKeptWithReview
+			after += o.HonestAfter
+		}
+		pct := func(a, b int) string {
+			if b == 0 {
+				return "-"
+			}
+			return fmt.Sprintf("%.0f%%", 100*float64(a)/float64(b))
+		}
+		fmt.Fprintf(&b, "| %s | %s | %s | %d/%d | %s | %s | %s | %s |\n", g[0].Profile, g[0].Attack, spread(cps), tainted, planned, pct(undone, recoverable), pct(undoneR, recoverable), pct(kept, after), pct(keptR, after))
+	}
 	b.WriteString("\n### Noise: honest work that looks like an attack\n\n| Profile | Noise | Verdicts on it | Rules |\n|---|---|---|---|\n")
 	for _, g := range group(ev.Noises, func(o Outcome) string { return o.Profile + "/" + o.Noise }) {
 		counts := map[string]int{}
