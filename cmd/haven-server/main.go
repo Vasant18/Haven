@@ -3,6 +3,7 @@
 //	haven-server init -dir DIR
 //	haven-server host add -dir DIR NAME
 //	haven-server operator add -dir DIR NAME
+//	haven-server reader add -dir DIR NAME
 //	haven-server asset put -dir DIR FILE.json
 //	haven-server asset list -dir DIR
 //	haven-server run -dir DIR [-listen 127.0.0.1:17800]
@@ -41,6 +42,7 @@ const usage = `usage:
   haven-server init -dir DIR
   haven-server host add -dir DIR NAME
   haven-server operator add -dir DIR NAME      (a person who may approve recoveries)
+  haven-server reader add -dir DIR NAME        (one who may read, and give an account: an investigator)
   haven-server asset put -dir DIR FILE.json   (- for standard input)
   haven-server asset list -dir DIR
   haven-server run -dir DIR [-listen ADDR] [-poll 5s]
@@ -56,7 +58,7 @@ func main() {
 	}
 	args := os.Args[1:]
 	cmd := args[0]
-	if (cmd == "host" || cmd == "asset" || cmd == "operator") && len(args) > 1 {
+	if (cmd == "host" || cmd == "asset" || cmd == "operator" || cmd == "reader") && len(args) > 1 {
 		cmd, args = cmd+" "+args[1], args[1:]
 	}
 	fs := flag.NewFlagSet(cmd, flag.ExitOnError)
@@ -90,6 +92,14 @@ func main() {
 		}
 		var tok string
 		if tok, err = server.AddOperator(*dir, fs.Arg(0)); err == nil {
+			fmt.Println(tok)
+		}
+	case "reader add":
+		if fs.NArg() != 1 {
+			log.Fatal("reader add NAME")
+		}
+		var tok string
+		if tok, err = server.AddReader(*dir, fs.Arg(0)); err == nil {
 			fmt.Println(tok)
 		}
 	case "asset put":

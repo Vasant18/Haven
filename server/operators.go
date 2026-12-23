@@ -21,11 +21,25 @@ const operatorsFile = "operators.json"
 
 type operatorsDoc struct {
 	Operators map[string]string `json:"operators"`
+	// Readers may read everything a person can, and give an account of an
+	// incident, and nothing else: the investigator's token is one.
+	Readers map[string]string `json:"readers,omitempty"`
 }
+
+// The roles a person's token has.
+const (
+	RoleOperator = "operator"
+	RoleReader   = "reader"
+)
 
 // AddOperator registers a person who may approve recoveries, and returns their
 // token, shown once. Adding them again gives a new token and voids the old one.
-func AddOperator(dir, name string) (string, error) {
+func AddOperator(dir, name string) (string, error) { return addPerson(dir, name, RoleOperator) }
+
+// AddReader registers one who may read, and give an account, and nothing else.
+func AddReader(dir, name string) (string, error) { return addPerson(dir, name, RoleReader) }
+
+func addPerson(dir, name, role string) (string, error) {
 	if err := asset.CheckName(name); err != nil {
 		return "", err
 	}
@@ -39,7 +53,14 @@ func AddOperator(dir, name string) (string, error) {
 	b := make([]byte, 32)
 	rand.Read(b)
 	token := "hvo_" + hex.EncodeToString(b)
-	doc.Operators[name] = hashToken(token)
+	delete(doc.Operators, name)
+	delete(doc.Readers, name)
+	if role == RoleReader {
+		token = "hvr_" + hex.EncodeToString(b)
+		doc.Readers[name] = hashToken(token)
+	} else {
+		doc.Operators[name] = hashToken(token)
+	}
 	out, err := json.MarshalIndent(doc, "", "  ")
 	if err != nil {
 		return "", err
@@ -48,7 +69,7 @@ func AddOperator(dir, name string) (string, error) {
 }
 
 func loadOperators(dir string) (operatorsDoc, error) {
-	doc := operatorsDoc{Operators: map[string]string{}}
+	doc := operatorsDoc{Operators: map[string]string{}, Readers: map[string]string{}}
 	b, err := os.ReadFile(filepath.Join(dir, operatorsFile))
 	if errors.Is(err, fs.ErrNotExist) {
 		return doc, nil
@@ -62,30 +83,43 @@ func loadOperators(dir string) (operatorsDoc, error) {
 	if doc.Operators == nil {
 		doc.Operators = map[string]string{}
 	}
+	if doc.Readers == nil {
+		doc.Readers = map[string]string{}
+	}
 	return doc, nil
 }
 
-// operator is the person a token belongs to, read from the file each time: an
-// operator removed or given a new token is so at once.
+// operator is the operator a token belongs to: a reader's is refused.
 func (s *Server) operator(token string) (string, error) {
+	name, role, err := s.person(token)
+	if err == nil && role != RoleOperator {
+		err = ErrNotOperator
+	}
+	return name, err
+}
+
+// person is the person a token belongs to, and their role, read from the file
+// each time: one removed or given a new token is so at once.
+func (s *Server) person(token string) (name, role string, err error) {
 	if token == "" {
-		return "", ErrNotOperator
+		return "", "", ErrNotOperator
 	}
 	doc, err := loadOperators(s.cfg.Dir)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	h := hashToken(token)
-	found := ""
-	for name, want := range doc.Operators {
-		if subtle.ConstantTimeCompare([]byte(h), []byte(want)) == 1 {
-			found = name
+	for r, people := range map[string]map[string]string{RoleOperator: doc.Operators, RoleReader: doc.Readers} {
+		for n, want := range people {
+			if subtle.ConstantTimeCompare([]byte(h), []byte(want)) == 1 {
+				name, role = n, r
+			}
 		}
 	}
-	if found == "" {
-		return "", ErrNotOperator
+	if name == "" {
+		return "", "", ErrNotOperator
 	}
-	return found, nil
+	return name, role, nil
 }
 
 // ErrNotOperator is a token that is no operator's.

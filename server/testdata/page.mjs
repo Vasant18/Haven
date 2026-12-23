@@ -75,4 +75,7 @@ await settle();
 if (/null|undefined|NaN|\[object/.test(ids.asset.textContent)) fail("a value shown as code would show it");
 if (!ids.asset.textContent.includes("alice approved")) fail("the approval does not show");
 if (!ids.asset.textContent.includes("Recovery ")) fail("the recovery does not show");
+await button("Show the incident report").fire("click");
+await settle();
+if (!ids.asset.textContent.includes("# Incident report: docs")) fail("the report does not show");
 console.log("ok");

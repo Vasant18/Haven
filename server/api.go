@@ -18,21 +18,30 @@ import (
 
 // routes adds the API for people to mux.
 func (s *Server) routes(mux *http.ServeMux) {
-	mux.HandleFunc("GET "+api.AssetsPath, s.operatorOnly(s.listAssets))
-	mux.HandleFunc("GET "+api.TimelinePath, s.operatorOnly(s.timeline))
+	mux.HandleFunc("GET "+api.AssetsPath, s.reader(s.listAssets))
+	mux.HandleFunc("GET "+api.TimelinePath, s.reader(s.timeline))
 	mux.HandleFunc("POST "+api.PlansPath, s.operatorOnly(s.makePlan))
-	mux.HandleFunc("GET "+api.PlanPath, s.operatorOnly(s.showPlan))
+	mux.HandleFunc("GET "+api.PlanPath, s.reader(s.showPlan))
 	mux.HandleFunc("POST "+api.DecisionPath, s.operatorOnly(s.decide))
-	mux.HandleFunc("GET "+api.RecoveryPath, s.operatorOnly(s.showRecovery))
+	mux.HandleFunc("GET "+api.RecoveryPath, s.reader(s.showRecovery))
+	s.investigation(mux)
 }
 
-type operatorHandler func(w http.ResponseWriter, r *http.Request, operator, token string)
+type operatorHandler func(w http.ResponseWriter, r *http.Request, person, token string)
 
 // operatorOnly serves a request only with an operator's token.
-func (s *Server) operatorOnly(h operatorHandler) http.HandlerFunc {
+func (s *Server) operatorOnly(h operatorHandler) http.HandlerFunc { return s.withRole(h, RoleOperator) }
+
+// reader serves a request with an operator's token or a reader's.
+func (s *Server) reader(h operatorHandler) http.HandlerFunc { return s.withRole(h, "") }
+
+func (s *Server) withRole(h operatorHandler, need string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		token, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		operator, err := s.operator(token)
+		operator, role, err := s.person(token)
+		if err == nil && need != "" && role != need {
+			err = fmt.Errorf("a %s's token is needed, not a %s's", need, role)
+		}
 		if err != nil {
 			apiError(w, http.StatusUnauthorized, err)
 			return

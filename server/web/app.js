@@ -117,6 +117,7 @@ async function showAsset() {
     a.incident === "open" ? incidentCard(name, plan) : null,
     plan ? planCard(name, plan) : null,
     rec.steps.length ? recoveryCard(rec.steps) : null,
+    a.incident ? reportCard(name) : null,
     el("div", { class: "card" }, el("h3", {}, "Timeline"), timeline(tl)),
   ].filter(Boolean));
 }
@@ -165,6 +166,16 @@ function planCard(name, p) {
     el("table", {}, el("thead", {}, el("tr", {}, el("th", {}, "File"), el("th", {}, "Action"), el("th", {}, "Why"))),
       el("tbody", {}, rows.slice(0, 500).map((i) => el("tr", {}, el("td", { class: "path" }, i.path), el("td", {}, i.action), el("td", {}, i.why))))),
     rows.length > 500 ? el("p", { class: "muted" }, (rows.length - 500) + " more not shown; the haven command lists them all.") : null);
+}
+
+// reportCard shows the incident report as it is written: Markdown, as text.
+function reportCard(name) {
+  const body = el("pre", { class: "report" });
+  const show = el("button", { class: "quiet", onclick: async () => {
+    const r = await fetch("/v1/assets/" + enc(name) + "/report", { headers: { "Authorization": "Bearer " + state.token }, cache: "no-store" });
+    body.textContent = r.ok ? await r.text() : "The report could not be read: " + r.status;
+  } }, "Show the incident report");
+  return el("div", { class: "card" }, el("h3", {}, "Report"), el("div", { class: "row" }, show), body);
 }
 
 function stat(n, label) {
