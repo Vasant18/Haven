@@ -39,7 +39,7 @@ func (s *store) Get(ctx context.Context, h chunk.Hash) ([]byte, error) {
 // world is an asset's snapshots, analyzed one after another as the control plane
 // would.
 type world struct {
-	t        *testing.T
+	t        testing.TB
 	asset    asset.Asset
 	st       *store
 	files    map[string][]byte
@@ -63,7 +63,7 @@ type chunkedFile struct {
 	entry manifest.Entry
 }
 
-func newWorld(t *testing.T, files map[string][]byte) *world {
+func newWorld(t testing.TB, files map[string][]byte) *world {
 	a := asset.Asset{Name: "docs", Host: "laptop", Path: "/home/v/docs"}.WithDefaults()
 	return &world{t: t, asset: a, st: &store{m: map[chunk.Hash][]byte{}}, files: files,
 		at: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), cache: NewCache(0)}
