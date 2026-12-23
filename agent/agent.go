@@ -12,11 +12,14 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"os/exec"
 	"strings"
 	"time"
 
+	"github.com/Vasant18/ark/chunk"
 	"github.com/Vasant18/ark/client"
 	"github.com/Vasant18/haven/agentapi"
+	"github.com/Vasant18/haven/restore"
 	"github.com/Vasant18/haven/snapshot"
 )
 
@@ -35,7 +38,10 @@ type Config struct {
 	HTTP      *http.Client
 	// Wait is how long a request for work is held open (0: 25 s).
 	Wait time.Duration
-	Logf func(format string, args ...any)
+	// Scanner is a program of the host's own, run over a recovery's clean room
+	// with its path as the one argument: it must exit 0 for the recovery to go on.
+	Scanner string
+	Logf    func(format string, args ...any)
 }
 
 // Run asks for work and does it until ctx ends.
@@ -69,9 +75,29 @@ func Run(ctx context.Context, c Config) error {
 	return nil
 }
 
-// do takes one snapshot and says how it went. The stat cache is kept only once
-// the control plane has committed the snapshot.
+// do does one task and says how it went.
 func (c Config) do(ctx context.Context, t agentapi.Task) {
+	switch t.Kind {
+	case agentapi.KindSnapshot:
+		c.snapshot(ctx, t)
+	case agentapi.KindRestore, agentapi.KindCutover:
+		if t.Recovery == nil {
+			c.Logf("asset %s: a %s task with no recovery", t.Asset.Name, t.Kind)
+			return
+		}
+		if t.Kind == agentapi.KindRestore {
+			c.send(ctx, t, c.restore(ctx, t), nil)
+		} else {
+			c.send(ctx, t, c.cutover(t), nil)
+		}
+	default:
+		c.Logf("asset %s: a task of a kind this agent does not know: %q", t.Asset.Name, t.Kind)
+	}
+}
+
+// snapshot takes one snapshot. The stat cache is kept only once the control plane
+// has committed it.
+func (c Config) snapshot(ctx context.Context, t agentapi.Task) {
 	done := agentapi.Done{Task: t.ID, Asset: t.Asset.Name}
 	var r snapshot.Result
 	cl, err := client.NewCluster(t.Nodes, t.PutToken, t.Replicas, t.Writes)
@@ -85,12 +111,22 @@ func (c Config) do(ctx context.Context, t agentapi.Task) {
 		done.Snapshot, done.Manifest, done.Report = r.ID, r.Manifest, &r.Report
 		c.Logf("asset %s: snapshot %s, %d files (%d read, %d sent)", t.Asset.Name, r.ID, r.Files, r.Read, r.Sent)
 	}
+	c.send(ctx, t, done, func() {
+		if err := r.Keep(); err != nil {
+			c.Logf("asset %s: the stat cache: %v", t.Asset.Name, err)
+		}
+	})
+}
+
+// send says what became of a task, trying again while the control plane cannot
+// take it; kept runs once it has taken a task done.
+func (c Config) send(ctx context.Context, t agentapi.Task, done agentapi.Done, kept func()) {
 	for attempt, wait := 0, time.Second; attempt < 5 && ctx.Err() == nil; attempt, wait = attempt+1, 2*wait {
 		err := c.report(ctx, done)
 		var gone statusError
 		if err == nil && done.Error == "" {
-			if err := r.Keep(); err != nil {
-				c.Logf("asset %s: the stat cache: %v", t.Asset.Name, err)
+			if kept != nil {
+				kept()
 			}
 			return
 		}
@@ -103,6 +139,65 @@ func (c Config) do(ctx context.Context, t agentapi.Task) {
 		c.Logf("asset %s: sending the report: %v", t.Asset.Name, err)
 		sleep(ctx, wait)
 	}
+}
+
+// restore writes a recovery's clean room from the chunks the control plane hands
+// out, reads it back, and runs the host's scanner over it.
+func (c Config) restore(ctx context.Context, t agentapi.Task) agentapi.Done {
+	done := agentapi.Done{Task: t.ID, Asset: t.Asset.Name}
+	p, err := restore.PathsFor(t.Asset.Path, t.Recovery.ID)
+	if err != nil {
+		done.Error = err.Error()
+		return done
+	}
+	src := restore.Checked(func(ctx context.Context, h chunk.Hash) (io.ReadCloser, error) {
+		path := strings.NewReplacer("{id}", url.PathEscape(t.Recovery.ID), "{hash}", h.String()).Replace(agentapi.ChunkPath)
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(c.Server, "/")+path, nil)
+		if err != nil {
+			return nil, err
+		}
+		resp, err := c.call(req)
+		if err != nil {
+			return nil, err
+		}
+		return resp.Body, nil
+	})
+	r, err := restore.CleanRoom(ctx, src, t.Recovery.Tree, p.Room)
+	if err != nil && !errors.Is(err, restore.ErrNotTheTree) {
+		done.Error = err.Error()
+		c.Logf("asset %s: recovery %s: the clean room: %v", t.Asset.Name, t.Recovery.ID, err)
+		return done
+	}
+	done.Restored = &agentapi.Restored{Tree: r.Tree, Files: r.Files, Bytes: r.Bytes}
+	if c.Scanner != "" {
+		sctx, cancel := context.WithTimeout(ctx, time.Hour)
+		out, err := exec.CommandContext(sctx, c.Scanner, p.Room).CombinedOutput()
+		cancel()
+		done.Restored.Scanner, done.Restored.ScannerOK = c.Scanner, err == nil
+		done.Restored.ScannerSaid = string(out[:min(len(out), 2000)])
+		if err != nil {
+			done.Restored.ScannerSaid += "\n" + err.Error()
+		}
+	}
+	c.Logf("asset %s: recovery %s: the clean room %s holds %d files", t.Asset.Name, t.Recovery.ID, p.Room, r.Files)
+	return done
+}
+
+// cutover puts a recovery's clean room in its target's place.
+func (c Config) cutover(t agentapi.Task) agentapi.Done {
+	done := agentapi.Done{Task: t.ID, Asset: t.Asset.Name}
+	p, err := restore.PathsFor(t.Asset.Path, t.Recovery.ID)
+	if err == nil {
+		err = restore.Cutover(p)
+	}
+	if err != nil {
+		done.Error = err.Error()
+		c.Logf("asset %s: recovery %s: the cutover: %v", t.Asset.Name, t.Recovery.ID, err)
+		return done
+	}
+	done.CutOver = true
+	c.Logf("asset %s: recovery %s cut over; the old tree is at %s", t.Asset.Name, t.Recovery.ID, p.Old)
+	return done
 }
 
 type statusError struct {
