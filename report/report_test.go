@@ -25,6 +25,19 @@ func TestAReportWithNoIncidentSaysSo(t *testing.T) {
 	}
 }
 
+// What an account names that is rejected is shown as text, not markup.
+func TestRejectedClaimsAreText(t *testing.T) {
+	on := chunk.Sum([]byte("onset"))
+	recs := []ledger.Record{
+		rec(ledger.KindIncident, entry.Incident{Status: "open", First: on, Last: on, Onset: on}),
+		rec(ledger.KindNote, entry.Account{Note: entry.AccountNote, Onset: on, Text: "t", Rejected: []string{`names "![x](http://e.com/b.png)", which is not in the incident's evidence`}}),
+	}
+	out := Write(Input{Asset: asset.Asset{Name: "docs", Path: "/d"}, Records: recs})
+	if strings.Contains(out, "![x](") || !strings.Contains(out, `\!\[x\]\(http://e.com/b.png\)`) {
+		t.Error(out)
+	}
+}
+
 // A file name is shown as a code span, whatever it holds.
 func TestFileNamesAreCode(t *testing.T) {
 	on, cp := chunk.Sum([]byte("onset")), chunk.Sum([]byte("clean"))

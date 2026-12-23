@@ -311,7 +311,13 @@ func next(inc *entry.Incident, p *entry.Plan, steps []entry.Recovery, items *pla
 	return out
 }
 
-func text(s string) string { return api.Printable(s) }
+// text is s as plain text in Markdown: printable, and with every character
+// Markdown would take for markup escaped, so that a value from the ledger, or from
+// an account, cannot make a link, an image or a heading.
+func text(s string) string { return markdown.Replace(api.Printable(s)) }
+
+var markdown = strings.NewReplacer(`\`, `\\`, "`", "\\`", "*", `\*`, "_", `\_`, "[", `\[`, "]", `\]`, "(", `\(`, ")", `\)`,
+	"!", `\!`, "<", `&lt;`, ">", `&gt;`, "#", `\#`, "|", `\|`, "~", `\~`, "{", `\{`, "}", `\}`)
 
 // code is s as a Markdown code span: shown as it is, never as markup.
 func code(s string) string {
