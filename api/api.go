@@ -14,6 +14,7 @@ import (
 	"unicode"
 
 	"github.com/Vasant18/ark/chunk"
+	"github.com/Vasant18/haven/analyze"
 	"github.com/Vasant18/haven/entry"
 	"github.com/Vasant18/haven/plan"
 )
@@ -105,15 +106,112 @@ type Error struct {
 	Error string `json:"error"`
 }
 
-// Printable is s with anything a terminal would act on, or that would reorder
-// what is shown, replaced: control characters, C1 codes and bidirectional
-// overrides. A file name can hold any of them.
+// Printable is s with anything a terminal would act on, or that would hide or
+// reorder what is shown, replaced: control characters and C1 codes, format
+// characters (bidirectional overrides, zero-width ones) and line and paragraph
+// separators. A file name can hold any of them.
 func Printable(s string) string {
 	return strings.Map(func(r rune) rune {
-		switch {
-		case unicode.IsControl(r), r >= 0x200e && r <= 0x200f, r >= 0x202a && r <= 0x202e, r >= 0x2066 && r <= 0x2069, r == unicode.ReplacementChar:
+		if unicode.IsControl(r) || unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp) || r == unicode.ReplacementChar {
 			return '?'
 		}
 		return r
 	}, strings.ToValidUTF8(s, "?"))
+}
+
+// What an investigator reads, with a reader's token or an operator's.
+const (
+	SnapshotsPath = "/v1/assets/{asset}/snapshots"
+	// SnapshotPath is one snapshot's verdict and what was measured ({seq} is its id).
+	SnapshotPath = "/v1/assets/{asset}/snapshots/{seq}"
+	// ChangesPath is what changed between two snapshots: ?from=ID&to=ID.
+	ChangesPath = "/v1/assets/{asset}/changes"
+	// HistoryPath is one file's versions: ?path=P.
+	HistoryPath = "/v1/assets/{asset}/history"
+	// SamplePath is the start of one file in one snapshot, cleaned: ?snapshot=ID&path=P.
+	// Only files the incident's evidence names can be sampled.
+	SamplePath = "/v1/assets/{asset}/sample"
+	// AccountsPath takes an investigator's account of the incident (POST).
+	AccountsPath = "/v1/assets/{asset}/accounts"
+	// ReportPath is the incident report, in Markdown.
+	ReportPath = "/v1/assets/{asset}/report"
+)
+
+// Snapshot is one snapshot and its verdict.
+type Snapshot struct {
+	ID       chunk.Hash `json:"id"`
+	At       time.Time  `json:"at"`
+	Files    int        `json:"files"`
+	Bytes    int64      `json:"bytes"`
+	Verdict  string     `json:"verdict,omitempty"`
+	Score    int        `json:"score,omitempty"`
+	Rules    []string   `json:"rules,omitempty"`
+	Learning bool       `json:"learning,omitempty"`
+}
+
+// Findings is a snapshot's verdict and what the analyzer measured: the files it
+// saw something wrong in first.
+type Findings struct {
+	Snapshot   Snapshot             `json:"snapshot"`
+	Previous   chunk.Hash           `json:"previous,omitzero"`
+	Findings   []entry.Finding      `json:"findings"`
+	Files      []analyze.Measured   `json:"files"`
+	Notes      []analyze.NoteSeen   `json:"notes,omitempty"`
+	Canaries   []analyze.CanarySeen `json:"canaries,omitempty"`
+	Measured   int                  `json:"measured"`
+	Unmeasured int                  `json:"unmeasured,omitempty"`
+	// More says there were more files measured than are listed.
+	More bool `json:"more,omitempty"`
+}
+
+// Changes is what changed between two snapshots, with some of the paths.
+type Changes struct {
+	From     chunk.Hash          `json:"from"`
+	To       chunk.Hash          `json:"to"`
+	Added    int                 `json:"added"`
+	Modified int                 `json:"modified"`
+	Deleted  int                 `json:"deleted"`
+	Moved    int                 `json:"moved"`
+	Paths    map[string][]string `json:"paths"`
+}
+
+// Version is a file as one snapshot has it, where it changed.
+type Version struct {
+	Snapshot chunk.Hash        `json:"snapshot"`
+	At       time.Time         `json:"at"`
+	Size     int64             `json:"size"`
+	Gone     bool              `json:"gone,omitempty"`
+	Measured *analyze.Measured `json:"measured,omitempty"`
+}
+
+// History is a file's versions, oldest first.
+type History struct {
+	Path     string    `json:"path"`
+	Versions []Version `json:"versions"`
+}
+
+// Sample is the start of a file, as data: printable text if it is text, the first
+// bytes in hex if not, and what it measures as. Odd says what in it reads like
+// something other than a file's contents: instructions to whoever reads it.
+type Sample struct {
+	Snapshot chunk.Hash `json:"snapshot"`
+	Path     string     `json:"path"`
+	Size     int64      `json:"size"`
+	Text     string     `json:"text,omitempty"`
+	Hex      string     `json:"hex,omitempty"`
+	Entropy  float64    `json:"entropy"`
+	Random   bool       `json:"random"`
+	Format   string     `json:"format,omitempty"`
+	Odd      []string   `json:"odd,omitempty"`
+}
+
+// Account is an investigator's account of an incident, as it is given.
+type Account struct {
+	Text string `json:"text"`
+	// CleanPoint is the clean point it would choose, if it would choose one.
+	// Snapshots are named by id, or by 12 or more of its first hex digits.
+	CleanPoint string `json:"clean_point,omitempty"`
+	// Snapshots and Files are what it names; each must be the incident's.
+	Snapshots []string `json:"snapshots,omitempty"`
+	Files     []string `json:"files,omitempty"`
 }

@@ -12,6 +12,8 @@ func TestPrintableLeavesNothingToActOn(t *testing.T) {
 		"invoice\xe2\x80\xaetxt.exe":    "invoice?txt.exe", // a right-to-left override
 		"line\nbreak\r":                 "line?break?",
 		"bad\xffutf8":                   "bad?utf8",
+		"zero\xe2\x80\x8bwidth":         "zero?width", // a zero-width space
+		"para\xe2\x80\xa9graph":         "para?graph", // a paragraph separator
 		"na\xc3\xafve, \xe6\x97\xa5 ok": "na\xc3\xafve, \xe6\x97\xa5 ok",
 	} {
 		if got := Printable(in); got != want {
