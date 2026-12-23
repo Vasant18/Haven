@@ -15,6 +15,12 @@ every one of them, and an operator's is refused by the agents' API.
 | `GET /v1/assets/{asset}/plans/{seq}` | a plan (`latest` for the newest): what it costs, file by file what it does and why, its approval code, the decisions on it, how many approvals it needs, and whether it can be decided on |
 | `POST /v1/assets/{asset}/plans/{seq}/decision` | `{"code": "…", "approve": true, "with_review": false}`: a decision on it |
 | `GET /v1/assets/{asset}/recovery` | the latest recovery, step by step |
+| `GET /v1/assets/{asset}/report` | the incident report, in Markdown |
+
+What an investigator reads (snapshots, findings, changes, a file's history, a
+sample) and where it gives its account are in [investigator.md](investigator.md).
+A **reader's** token (`haven-server reader add`) reads all of this and gives an
+account; only an operator's makes a plan or decides on one.
 
 The types are in package `api`. Failures are `{"error": "…"}` with a status that
 says which kind: 401 for a token that is no operator's, 404 for an asset or plan

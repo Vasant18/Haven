@@ -49,6 +49,7 @@ haven-sim -seeds 3     # every workload, attack and noise: about a minute and a 
   `haven approve`; the clean room verified and cut over; the files and the canary
   as they were, the honest work kept, the note gone, the old tree kept, the next
   snapshot judged clean and the ledger verified; the web page served under its
-  policy. About three minutes.
+  policy; and, before the approval, `haven-mcp` run over stdio with a reader's
+  token, reading the report and giving an account. About three minutes.
 - The web page's test (`server`, `TestThePageTakesAPersonThroughAPlan`) runs the
   page's script under Node if `node` is on the path, and is skipped if not.

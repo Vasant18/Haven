@@ -235,7 +235,9 @@ approve, restore, change a verdict, or open a path outside the incident's eviden
   the report says which is which.
 
 Nothing in Haven's decisions depends on a model being present. Without one, the
-report has the skeleton and no story.
+report has the skeleton and no story. See [docs/investigator.md](docs/investigator.md):
+the investigator's token is a reader's, which can read and give an account and
+nothing else.
 
 ## Threat model
 
