@@ -82,7 +82,8 @@ tool, or the button on the web page. It is Markdown:
   rejected. The account's text is put inside a fenced block (any fence in it is
   broken), so whatever renders the report shows it as text: it cannot add a
   section, a link or an image. File names are code spans, with any backtick in
-  them replaced.
+  them replaced, and everything else written as text, what was rejected from an
+  account among it, has Markdown's characters escaped.
 
 Everything but the last section comes from the ledger alone. Without an account,
 the report says so and is the skeleton.
