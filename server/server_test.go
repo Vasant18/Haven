@@ -681,6 +681,11 @@ func TestAnIsolationLeftUndoneIsDoneAtTheNextTick(t *testing.T) {
 	if len(is) != 1 || is[0].Snapshot != v.Snapshot || is[0].Verdict != entry.Suspect {
 		t.Fatalf("%+v", is)
 	}
+	// And the incident, once.
+	e.srv.Tick(ctx)
+	if incs := e.records(ledger.KindIncident); len(incs) != 1 {
+		t.Fatalf("%d incidents", len(incs))
+	}
 }
 
 // Retention takes what no rule keeps once its lock ends: an isolated snapshot is
@@ -728,5 +733,100 @@ func TestRetentionCannotTakeAnIsolatedSnapshot(t *testing.T) {
 	}
 	if gone(ids[1]) || gone(ids[2]) || gone(ids[3]) {
 		t.Errorf("retention took an isolated snapshot, or the newest: %v %v %v", gone(ids[1]), gone(ids[2]), gone(ids[3]))
+	}
+}
+
+// An infected snapshot opens an incident; a plan made from it takes the clean
+// point, keeps the honest work after it, leaves the attack out, and is recorded.
+func TestAnIncidentIsOpenedAndARecoveryPlanned(t *testing.T) {
+	e := newEnv(t)
+	state := t.TempDir()
+	if _, _, err := e.srv.Plan(ctx, "docs"); err == nil {
+		t.Fatal("a plan with no incident")
+	}
+	e.snapshotNow(state)
+	must(t, os.WriteFile(filepath.Join(e.tree, "reports/q2.txt"), []byte("the second quarter, written before the attack\n"), 0o644))
+	e.snapshotNow(state)
+	must(t, os.WriteFile(filepath.Join(e.tree, "reports/q3.txt"), []byte("the third quarter, written the hour before\n"), 0o644))
+	e.snapshotNow(state)
+	// The attack, and honest work beside it.
+	original, _ := os.ReadFile(filepath.Join(e.tree, "notes.txt"))
+	ciphertext := make([]byte, len(original))
+	for i := range ciphertext {
+		ciphertext[i] = byte(i*131 + 7)
+	}
+	must(t, os.WriteFile(filepath.Join(e.tree, "notes.txt"), ciphertext, 0o644))
+	var cn entry.Canary
+	must(t, e.records(ledger.KindCanary)[0].Decode(&cn))
+	must(t, os.WriteFile(filepath.Join(e.tree, cn.Canaries[0].Path), bytes.Repeat([]byte{0x5a, 0xa5, 0x3c}, 2000), 0o644))
+	must(t, os.WriteFile(filepath.Join(e.tree, "minutes.txt"), []byte("minutes of the meeting held during the attack\n"), 0o644))
+	e.snapshotNow(state)
+	vs := e.verdicts()
+	if vs[3].Verdict != entry.Infected {
+		t.Fatalf("%+v", vs[3])
+	}
+	var incs []entry.Incident
+	for _, r := range e.records(ledger.KindIncident) {
+		var i entry.Incident
+		must(t, r.Decode(&i))
+		incs = append(incs, i)
+	}
+	if len(incs) != 1 || incs[0].Status != "open" || incs[0].Onset != vs[3].Snapshot || incs[0].CleanPoint != vs[1].Snapshot {
+		t.Fatalf("%+v", incs)
+	}
+	// More of the attack: another alarm in the same incident, and no new record.
+	must(t, os.WriteFile(filepath.Join(e.tree, "reports/q2.txt"), ciphertext, 0o644))
+	e.snapshotNow(state)
+	e.srv.Tick(ctx)
+	if vs = e.verdicts(); len(vs) != 5 || vs[4].Verdict == entry.Clean {
+		t.Fatalf("%+v", vs)
+	}
+	if n := len(e.records(ledger.KindIncident)); n != 1 {
+		t.Fatalf("%d incidents", n)
+	}
+	p, seq, err := e.srv.Plan(ctx, "docs")
+	must(t, err)
+	if p.Base != vs[1].Snapshot || p.Newest != vs[4].Snapshot {
+		t.Fatalf("%+v", p)
+	}
+	want := map[string]string{
+		"notes.txt":         string(original),
+		"reports/q2.txt":    "the second quarter, written before the attack\n",
+		"reports/q3.txt":    "the third quarter, written the hour before\n",
+		"minutes.txt":       "minutes of the meeting held during the attack\n",
+		cn.Canaries[0].Path: "",
+	}
+	cl, _ := e.c.Conn().Chunks(ctx)
+	for _, en := range p.Tree.Entries {
+		w, ok := want[en.Path]
+		if !ok || en.Kind != manifest.File {
+			continue
+		}
+		var got []byte
+		for _, h := range en.Chunks {
+			b, err := cl.Get(ctx, h)
+			must(t, err)
+			got = append(got, b...)
+		}
+		if w == "" {
+			if chunk.Sum(got) != cn.Canaries[0].Hash {
+				t.Errorf("the canary is not put back as planted")
+			}
+		} else if string(got) != w {
+			t.Errorf("%s in the plan: %.40q", en.Path, got)
+		}
+		delete(want, en.Path)
+	}
+	if len(want) != 0 {
+		t.Errorf("not in the plan: %v", want)
+	}
+	l, _ := e.srv.Ledger("docs")
+	r, _, _ := l.Get(seq)
+	var rec entry.Plan
+	must(t, r.Decode(&rec))
+	raw, err := l.Evidence(ctx, seq, entry.TreeEvidence)
+	must(t, err)
+	if r.Kind != ledger.KindPlan || rec.Tree != p.ID || chunk.Sum(raw) != rec.Tree || rec.Later < 2 {
+		t.Errorf("%+v", rec)
 	}
 }

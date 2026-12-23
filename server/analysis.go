@@ -141,7 +141,10 @@ func (s *Server) analyzeOne(ctx context.Context, t *tracked, job analysisJob) er
 	}
 	if v.Verdict != entry.Clean {
 		s.cfg.Logf("asset %s: snapshot %s is %s (score %d)", t.asset.Name, v.Snapshot, v.Verdict, v.Score)
-		return s.isolate(ctx, t, v)
+		if err := s.isolate(ctx, t, v); err != nil {
+			return err
+		}
+		return s.openIncident(ctx, t)
 	}
 	return nil
 }

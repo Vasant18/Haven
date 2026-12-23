@@ -5,7 +5,8 @@
 # snapshot is taken at once, with its canaries; a file changed, and the next
 # scheduled snapshot records it; the latest snapshot restores, and diff -r finds
 # it the same as the tree; the control plane, restarted, reads the same ledger; a
-# canary encrypted on the host makes the next snapshot infected. Takes about two
+# canary encrypted on the host makes the next snapshot infected, isolated, and
+# the start of an incident with a clean point. Takes about two
 # and a half minutes. Needs ARK beside this repository (../ark).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -106,4 +107,8 @@ for _ in $(seq 90); do [[ $(count verdict) == 3 ]] && break; sleep 1; done
 ledger | awk '$3 == "verdict"' | tail -1 | grep -q '"verdict":"infected"' || fail "a canary encrypted, the verdict: $(ledger | tail -2)"
 ledger | awk '$3 == "verdict"' | tail -1 | grep -q '"rule":"canary"' || fail "infected, but not by the canary: $(ledger | tail -1)"
 ok "a canary encrypted on the host: the next snapshot is judged infected, by the canary rule"
+for _ in $(seq 10); do [[ $(count incident) == 1 ]] && break; sleep 1; done
+[[ $(count isolation) == 1 && $(count incident) == 1 ]] || fail "no isolation and incident after it: $(ledger | tail -3)"
+ledger | awk '$3 == "incident"' | grep -q '"clean_point"' || fail "the incident has no clean point: $(ledger | tail -1)"
+ok "the infected snapshot isolated, and an incident opened with a clean point"
 echo "all checks passed"

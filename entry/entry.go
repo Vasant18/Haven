@@ -162,3 +162,41 @@ type Isolation struct {
 	Locked  []chunk.Hash `json:"locked"`
 	Missing []chunk.Hash `json:"missing,omitempty"`
 }
+
+// Incident is a ledger.KindIncident record: an incident opened, or what is known
+// of it changed. Snapshots are named by id.
+type Incident struct {
+	Status string `json:"status"` // open, or closed
+	// First and Last are the first and the last verdict not clean in it.
+	First chunk.Hash `json:"first"`
+	Last  chunk.Hash `json:"last"`
+	// Onset is the first snapshot of the attack; CleanPoint the newest snapshot
+	// judged clean the margin before it, zero if there is none.
+	Onset      chunk.Hash `json:"onset"`
+	CleanPoint chunk.Hash `json:"clean_point,omitzero"`
+	Why        []string   `json:"why"`
+}
+
+// The evidence a plan record keeps: the plan, file by file; the tree it restores;
+// and the tree with the files waiting for review.
+const (
+	PlanEvidence       = "plan.json"
+	TreeEvidence       = "tree.json"
+	ReviewTreeEvidence = "review-tree.json"
+)
+
+// Plan is a ledger.KindPlan record: a recovery planned from an incident's clean
+// point, and what it costs.
+type Plan struct {
+	Base     chunk.Hash `json:"base"`
+	Onset    chunk.Hash `json:"onset"`
+	Newest   chunk.Hash `json:"newest"`
+	Tree     chunk.Hash `json:"tree"`
+	Review   chunk.Hash `json:"tree_with_review"`
+	Files    int        `json:"files"`
+	Later    int        `json:"later"`
+	Differ   int        `json:"differ"`
+	Bytes    int64      `json:"bytes"`
+	Restored int        `json:"restored"`
+	Waiting  int        `json:"waiting_for_review"`
+}

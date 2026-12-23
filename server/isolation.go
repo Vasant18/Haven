@@ -12,8 +12,9 @@ import (
 	"github.com/Vasant18/haven/ledger"
 )
 
-// isolateAll isolates every snapshot judged not clean that has not been yet: after
-// a crash between the verdict and its isolation, the next tick does it.
+// isolateAll isolates every snapshot judged not clean that has not been yet, and
+// opens the incident if it is not: after a crash between the verdict and either,
+// the next tick does it.
 func (s *Server) isolateAll(ctx context.Context, t *tracked) error {
 	done := map[chunk.Hash]bool{}
 	var pending []entry.Verdict
@@ -41,6 +42,9 @@ func (s *Server) isolateAll(ctx context.Context, t *tracked) error {
 				return fmt.Errorf("isolating %s: %w", v.Snapshot, err)
 			}
 		}
+	}
+	if len(pending) > 0 {
+		return s.openIncident(ctx, t)
 	}
 	return nil
 }
