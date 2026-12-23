@@ -430,3 +430,65 @@ func TestProgramsAreKnownByMoreThanTheirNames(t *testing.T) {
 		t.Errorf("%+v", p.Cost)
 	}
 }
+
+// A file shrunk a step at a time, each more than half the one before, is held to
+// the most it held; one put back to an older version of itself loses the work
+// since, and is not taken.
+func TestShrinkingAndRevertingAStepAtATime(t *testing.T) {
+	size := func(path, c string, n int) manifest.Entry {
+		return manifest.Entry{Path: path, Kind: manifest.File, Mode: 0o644, Size: int64(n), Chunks: []chunk.Hash{h(c)}}
+	}
+	base := []manifest.Entry{size("log", "l0", 1000), size("doc", "d0", 100)}
+	s0, s1, s2 := snap(0, entry.Clean, base...), snap(1, entry.Clean, base...), snap(2, entry.Clean, base...)
+	steps := []struct {
+		log, doc string
+		n        int
+	}{{"l1", "d1", 600}, {"l2", "d2", 360}, {"l3", "d1", 216}}
+	snaps := []Snapshot{s0, s1, s2}
+	for i, st := range steps {
+		verdict := entry.Clean
+		if i == 0 {
+			verdict = entry.Infected
+		}
+		s := snap(3+i, verdict, size("log", st.log, st.n), size("doc", st.doc, 100+i))
+		ms := []analyze.Measured{{Path: "log", Kind: "modified"}}
+		if st.doc != "d1" || i == 0 {
+			ms = append(ms, analyze.Measured{Path: "doc", Kind: "modified"})
+		}
+		measured(&s, ms...)
+		snaps = append(snaps, s)
+	}
+	inc, _ := Find(snaps, Options{Margin: asset.Margin{Snapshots: 2}})
+	p, err := Hybrid(snaps, inc, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, en := range p.Tree.Entries {
+		switch {
+		case en.Path == "log" && en.Chunks[0] != h("l1"):
+			t.Errorf("log: the 600-byte version is the last above half: %+v", p.Items)
+		case en.Path == "doc" && en.Chunks[0] != h("d2"):
+			t.Errorf("doc: put back to an older version, and taken: %+v", p.Items)
+		}
+	}
+}
+
+// A binary without its executable bit, changed past its first chunk, is known
+// by the signature the analyzer read from its first chunk.
+func TestAProgramIsKnownByItsFirstChunk(t *testing.T) {
+	lib := manifest.Entry{Path: "lib/plugin", Kind: manifest.File, Mode: 0o644, Size: 4, Chunks: []chunk.Hash{h("elf0"), h("code0")}}
+	s0, s1, s2 := snap(0, entry.Clean, lib), snap(1, entry.Clean, lib), snap(2, entry.Clean, lib)
+	lib2 := lib
+	lib2.Chunks = []chunk.Hash{h("elf0"), h("code1")}
+	s3 := snap(3, entry.Infected, lib2)
+	measured(&s3, analyze.Measured{Path: "lib/plugin", Kind: "modified", Chunk: h("code1"), Program: true})
+	snaps := []Snapshot{s0, s1, s2, s3}
+	inc, _ := Find(snaps, Options{Margin: asset.Margin{Snapshots: 2}})
+	p, err := Hybrid(snaps, inc, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Cost.Later != 0 || p.Cost.Review != 1 {
+		t.Errorf("%+v %+v", p.Cost, p.Items)
+	}
+}

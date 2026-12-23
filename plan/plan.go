@@ -21,6 +21,7 @@ import (
 	"github.com/Vasant18/haven/canary"
 	"github.com/Vasant18/haven/cluster"
 	"github.com/Vasant18/haven/entry"
+	"github.com/Vasant18/haven/measure"
 )
 
 // Snapshot is one snapshot of the asset, as the ledger and ARK have it.
@@ -249,7 +250,7 @@ func Hybrid(snaps []Snapshot, inc Incident, canaries []canary.Planted) (Plan, er
 	}
 	for i := range byAt {
 		for _, v := range byAt[i] {
-			if !v.gone && (v.entry.Mode&0o111 != 0 || programFormats[j.ix.measured[i][v.path].Format]) {
+			if m := j.ix.measured[i][v.path]; !v.gone && (v.entry.Mode&0o111 != 0 || m.Program || measure.Program(m.Format)) {
 				j.programs[v.path] = true
 			}
 		}
@@ -263,7 +264,7 @@ func Hybrid(snaps []Snapshot, inc Incident, canaries []canary.Planted) (Plan, er
 	// so that a move is seen as one.
 	st := map[string]*fileState{}
 	for path, e := range baseFiles {
-		st[path] = &fileState{prev: e, present: true, held: map[string]bool{key(e.Chunks): true}}
+		st[path] = &fileState{prev: e, present: true, base: key(e.Chunks), last: key(e.Chunks), largest: e.Size}
 	}
 	for i := range byAt {
 		slices.SortFunc(byAt[i], func(x, y version) int {
@@ -282,7 +283,7 @@ func Hybrid(snaps []Snapshot, inc Incident, canaries []canary.Planted) (Plan, er
 			}
 			s := st[v.path]
 			if s == nil {
-				s = &fileState{held: map[string]bool{}}
+				s = &fileState{}
 				st[v.path] = s
 			}
 			ok, reason := j.take(v, s)
@@ -290,7 +291,7 @@ func Hybrid(snaps []Snapshot, inc Incident, canaries []canary.Planted) (Plan, er
 				vv := v
 				s.chosen = &vv
 				if !v.gone {
-					s.held[key(v.entry.Chunks)] = true
+					s.last, s.largest = key(v.entry.Chunks), max(s.largest, v.entry.Size)
 					for _, h := range v.entry.Chunks {
 						j.vouched[h] = true
 					}
@@ -468,9 +469,6 @@ var autostart = []string{".ssh/", "authorized_keys", ".bashrc", ".bash_profile",
 	"crontab", "cron.d/", "/cron/", "launchagents/", "launchdaemons/", "systemd/", "init.d/", "rc.local", "/startup/",
 	"start menu/programs/startup", ".git/hooks/", ".config/autostart/"}
 
-// programFormats are signatures of files that run.
-var programFormats = map[string]bool{"elf": true, "pe": true, "macho": true, "script": true, "ole": true}
-
 // program says whether a version is something that runs, or where things run
 // from: by its name or place, its executable bit, or the signature any version of
 // the file was measured with. Whatever its contents measure as, it is not taken
@@ -496,7 +494,7 @@ func (j *judge) reviewable(v version) bool {
 	if j.program(v.path, v) {
 		return true
 	}
-	return m.Kind == "added" && m.From == "" && m.Random && m.Format != "" && !programFormats[m.Format]
+	return m.Kind == "added" && m.From == "" && m.Random && m.Format != "" && !measure.Program(m.Format)
 }
 
 func (j *judge) reviewWhy(path string, v version) string {
@@ -526,8 +524,10 @@ type fileState struct {
 	prev    manifest.Entry // the version before, taken or not
 	present bool           // the file is there after the version before
 	damaged bool           // a version of it was left out
-	// held: contents this file had in the base or in a version taken.
-	held map[string]bool
+	// base and last: the contents it had in the base and in the version last taken;
+	// largest, the most it held in either.
+	base, last string
+	largest    int64
 }
 
 // take says whether a version can be taken, and if not, why. Every chunk of it
@@ -540,9 +540,10 @@ type fileState struct {
 // since what a person or a program adds to ciphertext measures as not random.
 //
 // What destroys contents need add none: a file truncated, emptied, or written over
-// with another file's contents is made of chunks held before. A file that was there
-// takes such a version only if it held those contents itself; and no version less
-// than half the size of the one before is taken.
+// with another file's contents, or put back to an older version of itself, is made
+// of chunks held before. A file that was there takes such a version only if it is
+// the base's contents or the version last taken; and no version of half the size
+// the file most held, or less, is taken.
 //
 // A deletion adds nothing of the attacker's: one before the onset stands, and one
 // at or after it stands only as the other half of a move to contents taken.
@@ -554,14 +555,14 @@ func (j *judge) take(v version, s *fileState) (bool, string) {
 		return false, fmt.Sprintf("deleted in snapshot %d, at or after the onset", v.at)
 	}
 	hs := v.entry.Chunks
-	if s.present && s.held[key(hs)] {
+	if s.present && (key(hs) == s.base && s.base != "" || key(hs) == s.last) {
 		return true, ""
 	}
 	if len(hs) == 1 && j.ix.notes[v.at][hs[0]] {
 		return false, fmt.Sprintf("a ransom note, in snapshot %d", v.at)
 	}
-	if s.present && 2*v.entry.Size < s.prev.Size {
-		return false, fmt.Sprintf("shrank from %d bytes to %d in snapshot %d", s.prev.Size, v.entry.Size, v.at)
+	if s.present && 2*v.entry.Size <= s.largest {
+		return false, fmt.Sprintf("%d bytes in snapshot %d, half or less of the %d it held", v.entry.Size, v.at, s.largest)
 	}
 	m, measured := j.ix.measured[v.at][v.path]
 	if measured && m.Zero {
