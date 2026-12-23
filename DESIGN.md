@@ -87,7 +87,7 @@ the protected host does not have.
   clean room, verifies, cuts over, records.
 - **Interfaces.** A JSON API, the `haven` CLI, a small web page served by the
   server (plain HTML and JavaScript, no build step), and a read-only MCP server for
-  the investigator.
+  the investigator. See [docs/interfaces.md](docs/interfaces.md).
 
 ### Storage: nothing new
 

@@ -17,6 +17,7 @@ Haven takes snapshots of a host into ARK, reads them back from ARK (never from t
 - [docs/isolation.md](docs/isolation.md): what is locked when a snapshot is not judged clean.
 - [docs/plan.md](docs/plan.md): where an incident began, the clean point, and the plan that keeps honest work.
 - [docs/recovery.md](docs/recovery.md): approval, the clean room, verification and the cutover.
+- [docs/interfaces.md](docs/interfaces.md): the API, the `haven` command and the web page.
 - [RUNNING.md](RUNNING.md): tests, scripts and the ports they use.
 - [docs/diagrams](docs/diagrams): PlantUML sources and renders (components, snapshot flow, incident states, ledger model, recovery flow) and the two Excalidraw diagrams above.
 - [tools](tools): the scripts that render the diagrams through the PlantUML and Excalidraw MCP servers (`python3 tools/plantuml.py`, `python3 tools/excalidraw.py`; needs `npx`).
@@ -63,4 +64,8 @@ haven-server asset put -dir cp docs.json    # {"name":"docs","host":"laptop","pa
 ARK_META=… ARK_TOKEN=… ARK_PUT_TOKEN=… haven-server run -dir cp   # the one holder of ARK's token
 HAVEN_TOKEN=… haven-agent -host laptop -state ~/.haven-agent      # needs nothing of ARK's
 haven-server ledger -dir cp -verify docs    # what the control plane has recorded
+haven-server operator add -dir cp alice    # a person who may approve recoveries
+HAVEN_OPERATOR_TOKEN=… haven assets         # or http://127.0.0.1:17800/ in a browser
+haven plan docs                             # after an incident: a plan, which restores nothing
+haven approve docs SEQ CODE                 # the code is in the plan
 ```

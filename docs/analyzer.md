@@ -59,7 +59,7 @@ the verdict can be read, challenged and replayed.
 | new random | added, random, in a directory that lost files nothing replaced |
 | zeroed | modified to nothing, or to zeros where it was not |
 | partial | a file of several chunks, some kept and the changed part random where it was not: encryption of only the start, or of every so many blocks |
-| notes | the same small file added in three or more directories, whose text names a way to pay or reach the attacker (bitcoin, monero, `.onion`, tor browser, ransom, decrypt) and enough else (encrypted, your files, private key, payment, unique id…) |
+| notes | the same small file added in three or more directories, whose text names a way to pay or reach the attacker (bitcoin, monero, `.onion`, tor browser, ransom, decrypt) and enough else (encrypted, your files, private key, payment, unique id…). One in fewer places is not counted, as a person's own text can use the words, but with two of the first kind and four in all it is kept in the evidence, for a plan to leave out |
 | canaries | a canary, where it was planted, changed, moved or gone |
 
 A file that was random and still is (a photo saved again, an archive replaced)
