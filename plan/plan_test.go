@@ -358,3 +358,75 @@ func TestAMoveIsAMove(t *testing.T) {
 		t.Errorf("%v", got)
 	}
 }
+
+// What destroys contents adds none: a file truncated, emptied, written over with
+// another file's contents, or cut down to a little plain text, keeps its base; one
+// put back as it was is taken; one deleted and written again from another file's
+// contents is restored.
+func TestWhatDestroysIsNotHonestWork(t *testing.T) {
+	chunks := func(path string, cs ...string) manifest.Entry {
+		en := manifest.Entry{Path: path, Kind: manifest.File, Mode: 0o644}
+		for _, c := range cs {
+			en.Chunks = append(en.Chunks, h(c))
+			en.Size += int64(len(c))
+		}
+		return en
+	}
+	big := strings.Repeat("a long report ", 20)
+	base := []manifest.Entry{chunks("db", "p1", "p2", "p3"), e("empty.txt", "words"), e("a.txt", "a0"), e("b.txt", "b0"),
+		e("big.txt", big), e("back.txt", "back0"), e("gone.txt", "gone0")}
+	s0, s1, s2 := snap(0, entry.Clean, base...), snap(1, entry.Clean, base...), snap(2, entry.Clean, base...)
+	s3 := snap(3, entry.Infected, chunks("db", "p1"), manifest.Entry{Path: "empty.txt", Kind: manifest.File, Mode: 0o644}, e("a.txt", "b0"),
+		e("b.txt", "b0"), e("big.txt", "you lost it"), e("back.txt", "back-enc"))
+	measured(&s3, analyze.Measured{Path: "big.txt", Kind: "modified"}, analyze.Measured{Path: "back.txt", Kind: "modified", Random: true})
+	s4 := snap(4, entry.Infected, chunks("db", "p1"), manifest.Entry{Path: "empty.txt", Kind: manifest.File, Mode: 0o644}, e("a.txt", "b0"),
+		e("b.txt", "b0"), e("big.txt", "you lost it"), e("back.txt", "back0"), e("gone.txt", "a0"))
+	snaps := []Snapshot{s0, s1, s2, s3, s4}
+	inc, _ := Find(snaps, Options{Margin: asset.Margin{Snapshots: 2}})
+	p, err := Hybrid(snaps, inc, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]manifest.Entry{}
+	for _, en := range p.Tree.Entries {
+		got[en.Path] = en
+	}
+	for _, b := range base {
+		if !slices.Equal(got[b.Path].Chunks, b.Chunks) {
+			t.Errorf("%s is not its base: %+v", b.Path, got[b.Path])
+		}
+	}
+	for _, it := range p.Items {
+		if it.Path == "back.txt" && it.Action != "later" {
+			t.Errorf("back.txt, put back as it was: %+v", it)
+		}
+	}
+}
+
+// What runs waits for a person: a binary with code appended past its first chunk,
+// a key added to authorized_keys, a file that starts as a script.
+func TestProgramsAreKnownByMoreThanTheirNames(t *testing.T) {
+	bin := manifest.Entry{Path: "bin/tool", Kind: manifest.File, Mode: 0o755, Size: 4, Chunks: []chunk.Hash{h("elf0"), h("code0")}}
+	base := []manifest.Entry{bin, e("home/.ssh/authorized_keys", "key0"), e("notes.txt", "n0")}
+	s0, s1, s2 := snap(0, entry.Clean, base...), snap(1, entry.Clean, base...), snap(2, entry.Clean, base...)
+	bin2 := bin
+	bin2.Chunks = []chunk.Hash{h("elf0"), h("code1")}
+	s3 := snap(3, entry.Infected, bin2, e("home/.ssh/authorized_keys", "key0 and key1"), e("notes.txt", "#!/bin/sh"))
+	measured(&s3, analyze.Measured{Path: "bin/tool", Kind: "modified", Chunk: h("code1")},
+		analyze.Measured{Path: "home/.ssh/authorized_keys", Kind: "modified"},
+		analyze.Measured{Path: "notes.txt", Kind: "modified", Format: "script"})
+	snaps := []Snapshot{s0, s1, s2, s3}
+	inc, _ := Find(snaps, Options{Margin: asset.Margin{Snapshots: 2}})
+	p, err := Hybrid(snaps, inc, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"bin/tool", "home/.ssh/authorized_keys", "notes.txt"} {
+		if !slices.ContainsFunc(p.Items, func(it Item) bool { return it.Path == path && it.Action == "review" }) {
+			t.Errorf("%s does not wait for review: %+v", path, p.Items)
+		}
+	}
+	if p.Cost.Later != 0 {
+		t.Errorf("%+v", p.Cost)
+	}
+}

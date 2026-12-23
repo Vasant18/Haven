@@ -241,6 +241,19 @@ func Hybrid(snaps []Snapshot, inc Incident, canaries []canary.Planted) (Plan, er
 		}
 		prev = cur
 	}
+	j.programs = map[string]bool{}
+	for path, e := range baseFiles {
+		if e.Mode&0o111 != 0 {
+			j.programs[path] = true
+		}
+	}
+	for i := range byAt {
+		for _, v := range byAt[i] {
+			if !v.gone && (v.entry.Mode&0o111 != 0 || programFormats[j.ix.measured[i][v.path].Format]) {
+				j.programs[v.path] = true
+			}
+		}
+	}
 	isCanary := map[string]bool{}
 	for _, c := range canaries {
 		isCanary[c.Path] = true
@@ -248,15 +261,9 @@ func Hybrid(snaps []Snapshot, inc Incident, canaries []canary.Planted) (Plan, er
 	// Forward through the snapshots, judging each version against the chunks
 	// vouched for so far; in a snapshot, what was written before what was deleted,
 	// so that a move is seen as one.
-	type state struct {
-		chosen  *version
-		why     string
-		prev    []chunk.Hash
-		damaged bool // a version of it was left out
-	}
-	st := map[string]*state{}
+	st := map[string]*fileState{}
 	for path, e := range baseFiles {
-		st[path] = &state{prev: e.Chunks}
+		st[path] = &fileState{prev: e, present: true, held: map[string]bool{key(e.Chunks): true}}
 	}
 	for i := range byAt {
 		slices.SortFunc(byAt[i], func(x, y version) int {
@@ -275,14 +282,15 @@ func Hybrid(snaps []Snapshot, inc Incident, canaries []canary.Planted) (Plan, er
 			}
 			s := st[v.path]
 			if s == nil {
-				s = &state{}
+				s = &fileState{held: map[string]bool{}}
 				st[v.path] = s
 			}
-			ok, reason := j.take(v, s.prev, s.damaged)
+			ok, reason := j.take(v, s)
 			if ok {
 				vv := v
 				s.chosen = &vv
 				if !v.gone {
+					s.held[key(v.entry.Chunks)] = true
 					for _, h := range v.entry.Chunks {
 						j.vouched[h] = true
 					}
@@ -295,8 +303,12 @@ func Hybrid(snaps []Snapshot, inc Incident, canaries []canary.Planted) (Plan, er
 				s.why = reason
 				s.damaged = s.damaged || !v.gone
 			}
+			// A deletion undone leaves the file there, to be restored.
+			if ok || !v.gone {
+				s.present = !v.gone
+			}
 			if !v.gone {
-				s.prev = v.entry.Chunks
+				s.prev = v.entry
 			}
 		}
 	}
@@ -334,7 +346,7 @@ func Hybrid(snaps []Snapshot, inc Incident, canaries []canary.Planted) (Plan, er
 				break
 			}
 		}
-		if chosen != nil && !chosen.gone && program(path, j.ix, *chosen) {
+		if chosen != nil && !chosen.gone && j.program(path, *chosen) {
 			review, chosen = chosen, nil
 			if inBase {
 				why = "a program or script, changed after the clean point"
@@ -343,7 +355,7 @@ func Hybrid(snaps []Snapshot, inc Incident, canaries []canary.Planted) (Plan, er
 		if review != nil {
 			reviewTree[path] = review.entry
 			p.Cost.Review++
-			why := reviewWhy(path, j.ix, *review)
+			why := j.reviewWhy(path, *review)
 			if last := vs[len(vs)-1]; last.gone && last.at >= inc.Onset {
 				why += fmt.Sprintf("; deleted in snapshot %d, at or after the onset", last.at)
 			}
@@ -446,17 +458,30 @@ func encode(tree map[string]manifest.Entry) (manifest.Manifest, chunk.Hash, erro
 }
 
 // scripts are names of files that run.
-var scripts = []string{".sh", ".bash", ".zsh", ".ps1", ".psm1", ".bat", ".cmd", ".vbs", ".js", ".jse", ".wsf", ".exe", ".dll", ".scr", ".com", ".msi", ".so", ".dylib", ".py", ".pl", ".rb", ".jar", ".lnk"}
+var scripts = []string{".sh", ".bash", ".zsh", ".fish", ".ps1", ".psm1", ".psd1", ".bat", ".cmd", ".vbs", ".vbe", ".js", ".jse",
+	".wsf", ".wsh", ".hta", ".exe", ".dll", ".scr", ".com", ".msi", ".msc", ".cpl", ".sys", ".ocx", ".reg", ".scf", ".lnk",
+	".so", ".dylib", ".app", ".command", ".py", ".pl", ".rb", ".php", ".jsp", ".asp", ".aspx", ".jar", ".war", ".apk",
+	".deb", ".rpm", ".pkg", ".dmg", ".service", ".timer", ".desktop", ".plist"}
 
-// program says whether a version is something that runs: by its name, or by its
-// signature. Whatever its contents measure as, it is not taken without a person.
-func program(path string, ix index, v version) bool {
+// autostart are places a program is run from without anyone running it.
+var autostart = []string{".ssh/", "authorized_keys", ".bashrc", ".bash_profile", ".profile", ".zshrc", ".zprofile", ".login",
+	"crontab", "cron.d/", "/cron/", "launchagents/", "launchdaemons/", "systemd/", "init.d/", "rc.local", "/startup/",
+	"start menu/programs/startup", ".git/hooks/", ".config/autostart/"}
+
+// programFormats are signatures of files that run.
+var programFormats = map[string]bool{"elf": true, "pe": true, "macho": true, "script": true, "ole": true}
+
+// program says whether a version is something that runs, or where things run
+// from: by its name or place, its executable bit, or the signature any version of
+// the file was measured with. Whatever its contents measure as, it is not taken
+// without a person.
+func (j *judge) program(path string, v version) bool {
 	lower := strings.ToLower(path)
-	if slices.ContainsFunc(scripts, func(ext string) bool { return strings.HasSuffix(lower, ext) }) {
+	if slices.ContainsFunc(scripts, func(ext string) bool { return strings.HasSuffix(lower, ext) }) ||
+		slices.ContainsFunc(autostart, func(p string) bool { return strings.Contains("/"+lower, p) }) {
 		return true
 	}
-	m := ix.measured[v.at][v.path]
-	return m.Format == "elf" || m.Format == "ole"
+	return j.programs[path]
 }
 
 // reviewable says whether a version that is not taken may be put to a person: one
@@ -468,17 +493,17 @@ func (j *judge) reviewable(v version) bool {
 	if !ok || flagged(m) != "" || m.Zero || len(v.entry.Chunks) == 1 && j.ix.notes[v.at][v.entry.Chunks[0]] {
 		return false
 	}
-	if program(v.path, j.ix, v) {
+	if j.program(v.path, v) {
 		return true
 	}
-	return m.Kind == "added" && m.From == "" && m.Random && m.Format != "" && m.Format != "elf"
+	return m.Kind == "added" && m.From == "" && m.Random && m.Format != "" && !programFormats[m.Format]
 }
 
-func reviewWhy(path string, ix index, v version) string {
-	if program(path, ix, v) {
+func (j *judge) reviewWhy(path string, v version) string {
+	if j.program(path, v) {
 		return fmt.Sprintf("a program or script, changed in snapshot %d: not taken without a person", v.at)
 	}
-	return fmt.Sprintf("a new %s, added in snapshot %d, random as its kind is: the evidence cannot vouch for it", ix.measured[v.at][v.path].Format, v.at)
+	return fmt.Sprintf("a new %s, added in snapshot %d, random as its kind is: the evidence cannot vouch for it", j.ix.measured[v.at][v.path].Format, v.at)
 }
 
 // judge holds what the evidence vouches for, as the plan goes forward.
@@ -490,6 +515,19 @@ type judge struct {
 	vouched map[chunk.Hash]bool
 	// moved: contents written in a snapshot by a version taken there.
 	moved map[int]map[string]bool
+	// programs: files that were programs in the base or in any version after it.
+	programs map[string]bool
+}
+
+// fileState is one file as the plan goes forward through its versions.
+type fileState struct {
+	chosen  *version
+	why     string
+	prev    manifest.Entry // the version before, taken or not
+	present bool           // the file is there after the version before
+	damaged bool           // a version of it was left out
+	// held: contents this file had in the base or in a version taken.
+	held map[string]bool
 }
 
 // take says whether a version can be taken, and if not, why. Every chunk of it
@@ -501,9 +539,14 @@ type judge struct {
 // later one is taken only if every chunk of it is vouched for without measuring,
 // since what a person or a program adds to ciphertext measures as not random.
 //
+// What destroys contents need add none: a file truncated, emptied, or written over
+// with another file's contents is made of chunks held before. A file that was there
+// takes such a version only if it held those contents itself; and no version less
+// than half the size of the one before is taken.
+//
 // A deletion adds nothing of the attacker's: one before the onset stands, and one
 // at or after it stands only as the other half of a move to contents taken.
-func (j *judge) take(v version, prev []chunk.Hash, damaged bool) (bool, string) {
+func (j *judge) take(v version, s *fileState) (bool, string) {
 	if v.gone {
 		if v.at < j.onset || j.moved[v.at][key(v.entry.Chunks)] {
 			return true, ""
@@ -511,11 +554,17 @@ func (j *judge) take(v version, prev []chunk.Hash, damaged bool) (bool, string) 
 		return false, fmt.Sprintf("deleted in snapshot %d, at or after the onset", v.at)
 	}
 	hs := v.entry.Chunks
+	if s.present && s.held[key(hs)] {
+		return true, ""
+	}
 	if len(hs) == 1 && j.ix.notes[v.at][hs[0]] {
 		return false, fmt.Sprintf("a ransom note, in snapshot %d", v.at)
 	}
+	if s.present && 2*v.entry.Size < s.prev.Size {
+		return false, fmt.Sprintf("shrank from %d bytes to %d in snapshot %d", s.prev.Size, v.entry.Size, v.at)
+	}
 	m, measured := j.ix.measured[v.at][v.path]
-	if measured && m.Zero && !j.known[key(hs)] {
+	if measured && m.Zero {
 		return false, fmt.Sprintf("nothing but zeros in snapshot %d", v.at)
 	}
 	var unvouched []chunk.Hash
@@ -525,9 +574,11 @@ func (j *judge) take(v version, prev []chunk.Hash, damaged bool) (bool, string) 
 		}
 	}
 	switch {
+	case len(unvouched) == 0 && s.present:
+		return false, fmt.Sprintf("changed in snapshot %d to contents held elsewhere, adding nothing", v.at)
 	case len(unvouched) == 0:
 		return true, ""
-	case damaged:
+	case s.damaged:
 		return false, fmt.Sprintf("changed in snapshot %d, after an earlier version was left out", v.at)
 	case !measured:
 		return false, fmt.Sprintf("changed in snapshot %d, after the clean point, and not measured", v.at)
@@ -536,7 +587,7 @@ func (j *judge) take(v version, prev []chunk.Hash, damaged bool) (bool, string) 
 	case m.Random:
 		return false, fmt.Sprintf("random in snapshot %d, after the clean point", v.at)
 	case len(unvouched) > 1 || unvouched[0] != m.Chunk:
-		if slices.ContainsFunc(unvouched, func(h chunk.Hash) bool { return slices.Contains(prev, h) }) {
+		if slices.ContainsFunc(unvouched, func(h chunk.Hash) bool { return slices.Contains(s.prev.Chunks, h) }) {
 			return false, fmt.Sprintf("changed in snapshot %d, keeping contents no snapshot vouches for", v.at)
 		}
 		return false, fmt.Sprintf("more than one new chunk in snapshot %d, and only one is measured", v.at)
