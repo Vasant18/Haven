@@ -1,0 +1,592 @@
+// Package plan finds where an incident began and the newest snapshot from before
+// it that can be trusted, and plans a recovery: that snapshot as the base, and
+// every later version of a file that the evidence shows to be honest laid over
+// it, so that the work done since is not thrown away with the attack.
+//
+// It decides from the ledger's verdicts and the analyzer's measurements, and from
+// nothing a model says: the plan is code's, and says why for every file.
+package plan
+
+import (
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/Vasant18/ark/chunk"
+	"github.com/Vasant18/ark/manifest"
+	"github.com/Vasant18/haven/analyze"
+	"github.com/Vasant18/haven/asset"
+	"github.com/Vasant18/haven/canary"
+	"github.com/Vasant18/haven/cluster"
+	"github.com/Vasant18/haven/entry"
+)
+
+// Snapshot is one snapshot of the asset, as the ledger and ARK have it.
+type Snapshot struct {
+	ID       chunk.Hash
+	At       time.Time
+	Manifest manifest.Manifest
+	Verdict  entry.Verdict
+	// Evidence is what the analyzer measured; nil if it was not kept.
+	Evidence *analyze.Evidence
+}
+
+// Options say how far apart alarms may be and still be one incident.
+type Options struct {
+	Margin asset.Margin
+	// Quiet is the longest stretch of clean snapshots inside one incident (0: a
+	// day). An attacker who pauses for less is still the same attack.
+	Quiet time.Duration
+	// LookBack is how far before an incident's first alarm its onset may be put,
+	// when the alarm is the burn's (0: a day, the burn's window).
+	LookBack time.Duration
+}
+
+func (o Options) quiet() time.Duration    { return cmp(o.Quiet, 24*time.Hour) }
+func (o Options) lookBack() time.Duration { return cmp(o.LookBack, 24*time.Hour) }
+
+func cmp(d, def time.Duration) time.Duration {
+	if d == 0 {
+		return def
+	}
+	return d
+}
+
+// Incident is where an attack began and what can be trusted before it. Indexes
+// are into the snapshots it was found in.
+type Incident struct {
+	// First and Last are the first and the last verdict not clean.
+	First, Last int
+	// Onset is the first snapshot of the attack: First, or earlier when the burn
+	// shows that what was counted began before the alarm.
+	Onset int
+	// CleanPoint is the newest snapshot judged clean at least the margin before the
+	// onset; -1 if there is none.
+	CleanPoint int
+	Why        []string
+}
+
+// ErrNoIncident is snapshots that were all judged clean.
+var ErrNoIncident = errors.New("plan: every snapshot was judged clean")
+
+// burned is what a snapshot added to the burn.
+func burned(s entry.Stats) int {
+	return s.BecameRandom + s.RenamedRandom + s.Partial + s.Zeroed + s.FormatLost
+}
+
+// Find finds the latest incident in snaps, which are in the order they were
+// recorded.
+func Find(snaps []Snapshot, o Options) (Incident, error) {
+	inc := Incident{First: -1, Last: -1, Onset: -1, CleanPoint: -1}
+	for i := len(snaps) - 1; i >= 0; i-- {
+		if snaps[i].Verdict.Verdict != entry.Clean {
+			inc.Last = i
+			break
+		}
+	}
+	if inc.Last < 0 {
+		return inc, ErrNoIncident
+	}
+	// Back from the last alarm, through any other alarm less than Quiet before the
+	// one after it.
+	inc.First = inc.Last
+	for i := inc.Last - 1; i >= 0; i-- {
+		if snaps[i].Verdict.Verdict == entry.Clean {
+			continue
+		}
+		if snaps[inc.First].At.Sub(snaps[i].At) > o.quiet() {
+			break
+		}
+		inc.First = i
+	}
+	inc.Onset = inc.First
+	inc.Why = append(inc.Why, fmt.Sprintf("the first verdict not clean in the incident is snapshot %d (%s)", inc.First, snaps[inc.First].Verdict.Verdict))
+	// What the burn counted may have begun before any one snapshot looked wrong:
+	// the onset goes back to the first snapshot in the day before the alarm that
+	// added to it.
+	if firedBurn(snaps[inc.First].Verdict) || slices.ContainsFunc(snaps[inc.First:inc.Last+1], func(s Snapshot) bool { return firedBurn(s.Verdict) }) {
+		for i := inc.First - 1; i >= 0 && snaps[inc.First].At.Sub(snaps[i].At) <= o.lookBack(); i-- {
+			if burned(snaps[i].Verdict.Stats) > 0 {
+				inc.Onset = i
+			}
+		}
+		if inc.Onset < inc.First {
+			inc.Why = append(inc.Why, fmt.Sprintf("the burn fired, and snapshot %d was the first in the day before the alarm to add to it", inc.Onset))
+		}
+	}
+	// The clean point: the newest snapshot judged clean, at least the margin before
+	// the onset, in snapshots and in time.
+	for i := inc.Onset - max(1, o.Margin.Snapshots); i >= 0; i-- {
+		if snaps[i].Verdict.Verdict != entry.Clean {
+			continue
+		}
+		if o.Margin.Time > 0 && snaps[inc.Onset].At.Sub(snaps[i].At) < o.Margin.Time.D() {
+			continue
+		}
+		inc.CleanPoint = i
+		break
+	}
+	if inc.CleanPoint < 0 {
+		inc.Why = append(inc.Why, "no snapshot judged clean is far enough before the onset")
+	} else {
+		inc.Why = append(inc.Why, fmt.Sprintf("the clean point is snapshot %d, the newest judged clean at least the margin (%d snapshots%s) before the onset", inc.CleanPoint, o.Margin.Snapshots, marginTime(o.Margin)))
+	}
+	return inc, nil
+}
+
+func marginTime(m asset.Margin) string {
+	if m.Time == 0 {
+		return ""
+	}
+	return ", " + m.Time.String()
+}
+
+func firedBurn(v entry.Verdict) bool {
+	return slices.ContainsFunc(v.Findings, func(f entry.Finding) bool { return f.Rule == "burn" })
+}
+
+// Plan is a recovery: a tree to restore, made of the clean point and the honest
+// versions after it, and what it costs.
+type Plan struct {
+	Base   chunk.Hash `json:"base"`   // the clean point
+	Onset  chunk.Hash `json:"onset"`  // the first snapshot of the attack
+	Newest chunk.Hash `json:"newest"` // the newest snapshot there is
+	// Tree is the manifest of what will be restored, and ID its hash.
+	Tree manifest.Manifest `json:"-"`
+	ID   chunk.Hash        `json:"tree"`
+	// WithReview is the tree with the files waiting for review taken too, and
+	// ReviewID its hash: what is restored if a person says so.
+	WithReview manifest.Manifest `json:"-"`
+	ReviewID   chunk.Hash        `json:"tree_with_review"`
+	// Items say, file by file, what the plan does where the tree differs from the
+	// base or from the newest snapshot.
+	Items []Item `json:"items"`
+	Cost  Cost   `json:"cost"`
+}
+
+// Item is one file's part in the plan.
+type Item struct {
+	Path string `json:"path"`
+	// Action is one of: later (a version after the base is taken), base (the base's
+	// version is kept, a later one left out), restored (deleted at or after the
+	// onset, and put back), deleted (deleted before the onset, and left so),
+	// left-out (a file that came after the base, and no version of it is taken),
+	// review (a later version the evidence cannot vouch for and that may well be
+	// honest: a new photo or archive, or a program; taken only if a person says so).
+	Action string `json:"action"`
+	// From is the snapshot the version taken was first seen in.
+	From chunk.Hash `json:"from,omitzero"`
+	Why  string     `json:"why"`
+}
+
+// Cost is what the plan gives up, against the newest snapshot, and what it keeps
+// that the plain clean point would not.
+type Cost struct {
+	Files int `json:"files"` // files the tree holds
+	// Later: files taken in a version after the base. A restore of the plain clean
+	// point would lose each of them.
+	Later int `json:"later"`
+	// Differ: files whose version in the tree is not the newest snapshot's, or that
+	// the newest has and the tree does not; Bytes, the size of the newest versions.
+	Differ int   `json:"differ"`
+	Bytes  int64 `json:"bytes"`
+	// Restored: files the attack deleted, put back.
+	Restored int `json:"restored"`
+	// Review: files waiting for a person.
+	Review int `json:"review"`
+}
+
+type version struct {
+	path  string
+	at    int // the snapshot it was first seen in
+	entry manifest.Entry
+	gone  bool // the file was deleted
+}
+
+// Hybrid plans a recovery from the incident's clean point. canaries are put back
+// from the base, whatever came after.
+func Hybrid(snaps []Snapshot, inc Incident, canaries []canary.Planted) (Plan, error) {
+	if inc.CleanPoint < 0 {
+		return Plan{}, errors.New("plan: there is no clean point to recover from")
+	}
+	base := snaps[inc.CleanPoint]
+	newest := snaps[len(snaps)-1]
+	p := Plan{Base: base.ID, Onset: snaps[inc.Onset].ID, Newest: newest.ID}
+
+	baseFiles := files(base.Manifest)
+	j := judge{ix: indexOf(snaps), onset: inc.Onset, known: map[string]bool{}, vouched: map[chunk.Hash]bool{}, moved: map[int]map[string]bool{}}
+	for _, e := range baseFiles {
+		j.known[key(e.Chunks)] = true
+		for _, h := range e.Chunks {
+			j.vouched[h] = true
+		}
+	}
+	// Every version of every file after the base, by snapshot.
+	versions := map[string][]version{}
+	byAt := make([][]version, len(snaps))
+	prev := baseFiles
+	for i := inc.CleanPoint + 1; i < len(snaps); i++ {
+		cur := files(snaps[i].Manifest)
+		for path, e := range cur {
+			if o, ok := prev[path]; !ok || !slices.Equal(o.Chunks, e.Chunks) || o.Size != e.Size {
+				byAt[i] = append(byAt[i], version{path: path, at: i, entry: e})
+			}
+		}
+		for path, e := range prev {
+			if _, ok := cur[path]; !ok {
+				byAt[i] = append(byAt[i], version{path: path, at: i, entry: e, gone: true})
+			}
+		}
+		prev = cur
+	}
+	isCanary := map[string]bool{}
+	for _, c := range canaries {
+		isCanary[c.Path] = true
+	}
+	// Forward through the snapshots, judging each version against the chunks
+	// vouched for so far; in a snapshot, what was written before what was deleted,
+	// so that a move is seen as one.
+	type state struct {
+		chosen  *version
+		why     string
+		prev    []chunk.Hash
+		damaged bool // a version of it was left out
+	}
+	st := map[string]*state{}
+	for path, e := range baseFiles {
+		st[path] = &state{prev: e.Chunks}
+	}
+	for i := range byAt {
+		slices.SortFunc(byAt[i], func(x, y version) int {
+			if x.gone != y.gone {
+				if x.gone {
+					return 1
+				}
+				return -1
+			}
+			return strings.Compare(x.path, y.path)
+		})
+		for _, v := range byAt[i] {
+			versions[v.path] = append(versions[v.path], v)
+			if isCanary[v.path] {
+				continue
+			}
+			s := st[v.path]
+			if s == nil {
+				s = &state{}
+				st[v.path] = s
+			}
+			ok, reason := j.take(v, s.prev, s.damaged)
+			if ok {
+				vv := v
+				s.chosen = &vv
+				if !v.gone {
+					for _, h := range v.entry.Chunks {
+						j.vouched[h] = true
+					}
+					if j.moved[i] == nil {
+						j.moved[i] = map[string]bool{}
+					}
+					j.moved[i][key(v.entry.Chunks)] = true
+				}
+			} else {
+				s.why = reason
+				s.damaged = s.damaged || !v.gone
+			}
+			if !v.gone {
+				s.prev = v.entry.Chunks
+			}
+		}
+	}
+
+	tree := map[string]manifest.Entry{}
+	for path, e := range baseFiles {
+		tree[path] = e
+	}
+	reviewTree := map[string]manifest.Entry{}
+	var paths []string
+	for path := range versions {
+		paths = append(paths, path)
+	}
+	slices.Sort(paths)
+	for _, path := range paths {
+		vs := versions[path]
+		_, inBase := baseFiles[path]
+		if isCanary[path] {
+			if inBase {
+				p.Items = append(p.Items, Item{Path: path, Action: "base", Why: "a canary: put back as it was planted"})
+			}
+			continue
+		}
+		chosen, why := st[path].chosen, st[path].why
+		// The newest later version that is not taken, and could be honest, waits for
+		// review: one from before the attack ruined the file, often.
+		var review *version
+		for k := len(vs) - 1; k >= 0; k-- {
+			v := &vs[k]
+			if chosen != nil && v.at <= chosen.at {
+				break
+			}
+			if !v.gone && j.reviewable(*v) {
+				review = v
+				break
+			}
+		}
+		if chosen != nil && !chosen.gone && program(path, j.ix, *chosen) {
+			review, chosen = chosen, nil
+			if inBase {
+				why = "a program or script, changed after the clean point"
+			}
+		}
+		if review != nil {
+			reviewTree[path] = review.entry
+			p.Cost.Review++
+			why := reviewWhy(path, j.ix, *review)
+			if last := vs[len(vs)-1]; last.gone && last.at >= inc.Onset {
+				why += fmt.Sprintf("; deleted in snapshot %d, at or after the onset", last.at)
+			}
+			p.Items = append(p.Items, Item{Path: path, Action: "review", From: snaps[review.at].ID, Why: why})
+			if !inBase {
+				continue
+			}
+		}
+		switch {
+		case chosen != nil && chosen.gone && inBase:
+			delete(tree, path)
+			p.Items = append(p.Items, Item{Path: path, Action: "deleted", From: snaps[chosen.at].ID, Why: deletedWhy(inc, *chosen)})
+		case chosen != nil && chosen.gone:
+			// Came and went after the base: nothing to do.
+		case chosen != nil:
+			tree[path] = chosen.entry
+			p.Cost.Later++
+			p.Items = append(p.Items, Item{Path: path, Action: "later", From: snaps[chosen.at].ID, Why: j.laterWhy(*chosen)})
+		case inBase:
+			action := "base"
+			if vs[len(vs)-1].gone {
+				action = "restored"
+				p.Cost.Restored++
+			}
+			p.Items = append(p.Items, Item{Path: path, Action: action, Why: why})
+		default:
+			p.Items = append(p.Items, Item{Path: path, Action: "left-out", Why: why})
+		}
+	}
+	var err error
+	if p.Tree, p.ID, err = encode(tree); err != nil {
+		return p, err
+	}
+	both := map[string]manifest.Entry{}
+	for path, e := range tree {
+		both[path] = e
+	}
+	for path, e := range reviewTree {
+		both[path] = e
+	}
+	if p.WithReview, p.ReviewID, err = encode(both); err != nil {
+		return p, err
+	}
+	p.Cost.Files = len(tree)
+	newFiles := files(newest.Manifest)
+	for path, e := range newFiles {
+		if t, ok := tree[path]; !ok || !slices.Equal(t.Chunks, e.Chunks) {
+			p.Cost.Differ++
+			p.Cost.Bytes += e.Size
+		}
+	}
+	for path := range tree {
+		if _, ok := newFiles[path]; !ok {
+			p.Cost.Differ++
+		}
+	}
+	return p, nil
+}
+
+// index is each snapshot's measurements by path, and its notes by chunk.
+type index struct {
+	measured []map[string]analyze.Measured
+	notes    []map[chunk.Hash]bool
+}
+
+func indexOf(snaps []Snapshot) index {
+	ix := index{measured: make([]map[string]analyze.Measured, len(snaps)), notes: make([]map[chunk.Hash]bool, len(snaps))}
+	for i, s := range snaps {
+		ix.measured[i], ix.notes[i] = map[string]analyze.Measured{}, map[chunk.Hash]bool{}
+		if s.Evidence == nil {
+			continue
+		}
+		for _, m := range s.Evidence.Files {
+			ix.measured[i][m.Path] = m
+		}
+		for _, n := range s.Evidence.Notes {
+			ix.notes[i][n.Chunk] = true
+		}
+	}
+	return ix
+}
+
+func encode(tree map[string]manifest.Entry) (manifest.Manifest, chunk.Hash, error) {
+	var entries []manifest.Entry
+	for _, path := range slices.Sorted(func(yield func(string) bool) {
+		for k := range tree {
+			if !yield(k) {
+				return
+			}
+		}
+	}) {
+		entries = append(entries, tree[path])
+	}
+	raw, err := manifest.Encode(manifest.Manifest{Entries: cluster.WithDirs(entries)})
+	if err != nil {
+		return manifest.Manifest{}, chunk.Hash{}, err
+	}
+	m, err := manifest.Decode(raw)
+	return m, chunk.Sum(raw), err
+}
+
+// scripts are names of files that run.
+var scripts = []string{".sh", ".bash", ".zsh", ".ps1", ".psm1", ".bat", ".cmd", ".vbs", ".js", ".jse", ".wsf", ".exe", ".dll", ".scr", ".com", ".msi", ".so", ".dylib", ".py", ".pl", ".rb", ".jar", ".lnk"}
+
+// program says whether a version is something that runs: by its name, or by its
+// signature. Whatever its contents measure as, it is not taken without a person.
+func program(path string, ix index, v version) bool {
+	lower := strings.ToLower(path)
+	if slices.ContainsFunc(scripts, func(ext string) bool { return strings.HasSuffix(lower, ext) }) {
+		return true
+	}
+	m := ix.measured[v.at][v.path]
+	return m.Format == "elf" || m.Format == "ole"
+}
+
+// reviewable says whether a version that is not taken may be put to a person: one
+// that is random but for nothing the evidence holds against it, and of a known
+// kind, added as a new file (a photo imported, an archive downloaded), or a
+// program.
+func (j *judge) reviewable(v version) bool {
+	m, ok := j.ix.measured[v.at][v.path]
+	if !ok || flagged(m) != "" || m.Zero || len(v.entry.Chunks) == 1 && j.ix.notes[v.at][v.entry.Chunks[0]] {
+		return false
+	}
+	if program(v.path, j.ix, v) {
+		return true
+	}
+	return m.Kind == "added" && m.From == "" && m.Random && m.Format != "" && m.Format != "elf"
+}
+
+func reviewWhy(path string, ix index, v version) string {
+	if program(path, ix, v) {
+		return fmt.Sprintf("a program or script, changed in snapshot %d: not taken without a person", v.at)
+	}
+	return fmt.Sprintf("a new %s, added in snapshot %d, random as its kind is: the evidence cannot vouch for it", ix.measured[v.at][v.path].Format, v.at)
+}
+
+// judge holds what the evidence vouches for, as the plan goes forward.
+type judge struct {
+	ix    index
+	onset int
+	known map[string]bool // whole contents the base held, anywhere
+	// vouched: chunks the base held, or that a version taken holds.
+	vouched map[chunk.Hash]bool
+	// moved: contents written in a snapshot by a version taken there.
+	moved map[int]map[string]bool
+}
+
+// take says whether a version can be taken, and if not, why. Every chunk of it
+// must be vouched for: held by the base, held by a version taken before it, or the
+// one chunk the analyzer measured, measured as not random with nothing wrong seen.
+// Versions between the clean point and the onset are held to this too: the margin
+// is there because an attack can begin before it is seen. Honest work on a file
+// the attack wrote is not taken either: once a version of a file is left out, a
+// later one is taken only if every chunk of it is vouched for without measuring,
+// since what a person or a program adds to ciphertext measures as not random.
+//
+// A deletion adds nothing of the attacker's: one before the onset stands, and one
+// at or after it stands only as the other half of a move to contents taken.
+func (j *judge) take(v version, prev []chunk.Hash, damaged bool) (bool, string) {
+	if v.gone {
+		if v.at < j.onset || j.moved[v.at][key(v.entry.Chunks)] {
+			return true, ""
+		}
+		return false, fmt.Sprintf("deleted in snapshot %d, at or after the onset", v.at)
+	}
+	hs := v.entry.Chunks
+	if len(hs) == 1 && j.ix.notes[v.at][hs[0]] {
+		return false, fmt.Sprintf("a ransom note, in snapshot %d", v.at)
+	}
+	m, measured := j.ix.measured[v.at][v.path]
+	if measured && m.Zero && !j.known[key(hs)] {
+		return false, fmt.Sprintf("nothing but zeros in snapshot %d", v.at)
+	}
+	var unvouched []chunk.Hash
+	for _, h := range hs {
+		if !j.vouched[h] && !slices.Contains(unvouched, h) {
+			unvouched = append(unvouched, h)
+		}
+	}
+	switch {
+	case len(unvouched) == 0:
+		return true, ""
+	case damaged:
+		return false, fmt.Sprintf("changed in snapshot %d, after an earlier version was left out", v.at)
+	case !measured:
+		return false, fmt.Sprintf("changed in snapshot %d, after the clean point, and not measured", v.at)
+	case flagged(m) != "":
+		return false, fmt.Sprintf("%s in snapshot %d", flagged(m), v.at)
+	case m.Random:
+		return false, fmt.Sprintf("random in snapshot %d, after the clean point", v.at)
+	case len(unvouched) > 1 || unvouched[0] != m.Chunk:
+		if slices.ContainsFunc(unvouched, func(h chunk.Hash) bool { return slices.Contains(prev, h) }) {
+			return false, fmt.Sprintf("changed in snapshot %d, keeping contents no snapshot vouches for", v.at)
+		}
+		return false, fmt.Sprintf("more than one new chunk in snapshot %d, and only one is measured", v.at)
+	}
+	return true, ""
+}
+
+// flagged is what the analyzer saw wrong in a file, if anything.
+func flagged(m analyze.Measured) string {
+	switch {
+	case m.Partial:
+		return "partly encrypted"
+	case m.Zeroed:
+		return "zeroed"
+	case m.FormatLost:
+		return "lost its format (" + m.OldFormat + ")"
+	case m.Random && !m.WasRandom && (m.Kind == "modified" || m.From != ""):
+		return "turned random"
+	}
+	return ""
+}
+
+func (j *judge) laterWhy(v version) string {
+	if j.known[key(v.entry.Chunks)] {
+		return fmt.Sprintf("contents the clean point held, seen here in snapshot %d", v.at)
+	}
+	return fmt.Sprintf("changed in snapshot %d, every chunk vouched for: measured as not random, nothing wrong seen, or held before", v.at)
+}
+
+func deletedWhy(inc Incident, v version) string {
+	if v.at < inc.Onset {
+		return "deleted before the onset"
+	}
+	return fmt.Sprintf("moved in snapshot %d to contents taken", v.at)
+}
+
+func files(m manifest.Manifest) map[string]manifest.Entry {
+	out := map[string]manifest.Entry{}
+	for _, e := range m.Entries {
+		if e.Kind == manifest.File {
+			out[e.Path] = e
+		}
+	}
+	return out
+}
+
+func key(hs []chunk.Hash) string {
+	var b strings.Builder
+	for _, h := range hs {
+		b.Write(h[:])
+	}
+	return b.String()
+}
