@@ -8,6 +8,7 @@
 //	haven approve ASSET SEQ CODE [-review]
 //	haven refuse ASSET SEQ CODE
 //	haven recovery ASSET
+//	haven report ASSET               the incident report, in Markdown
 //
 // The control plane is HAVEN_SERVER (http://127.0.0.1:17800 if unset), and the
 // operator's token HAVEN_OPERATOR_TOKEN (from haven-server operator add).
@@ -39,6 +40,7 @@ const usage = `usage:
   haven approve ASSET SEQ CODE [-review]
   haven refuse ASSET SEQ CODE
   haven recovery ASSET
+  haven report ASSET               the incident report, in Markdown
 `
 
 type client struct {
@@ -111,6 +113,9 @@ func main() {
 	case "recovery":
 		need(1)
 		err = c.recovery(args[0])
+	case "report":
+		need(1)
+		err = c.report(args[0])
 	default:
 		fmt.Fprint(os.Stderr, usage)
 		os.Exit(2)
@@ -269,6 +274,34 @@ func (c client) recovery(name string) error {
 		for _, w := range s.Why {
 			fmt.Printf("             %s\n", api.Printable(w))
 		}
+	}
+	return nil
+}
+
+func (c client) report(name string) error {
+	req, err := http.NewRequest("GET", c.server+api.Path(api.ReportPath, url.PathEscape(name), ""), nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.token)
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
+	if err != nil {
+		return err
+	}
+	if resp.StatusCode/100 != 2 {
+		var e api.Error
+		if json.Unmarshal(raw, &e) == nil && e.Error != "" {
+			return errors.New(e.Error)
+		}
+		return errors.New(resp.Status)
+	}
+	for _, l := range strings.Split(string(raw), "\n") {
+		fmt.Println(api.Printable(l))
 	}
 	return nil
 }
