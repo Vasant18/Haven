@@ -19,6 +19,7 @@ Haven takes snapshots of a host into ARK, reads them back from ARK (never from t
 - [docs/recovery.md](docs/recovery.md): approval, the clean room, verification and the cutover.
 - [docs/interfaces.md](docs/interfaces.md): the API, the `haven` command and the web page.
 - [docs/investigator.md](docs/investigator.md): the investigator's MCP server, its account, and the incident report.
+- [docs/numbers.md](docs/numbers.md): what was measured, how fast it runs, and how it was hardened.
 - [RUNNING.md](RUNNING.md): tests, scripts and the ports they use.
 - [docs/diagrams](docs/diagrams): PlantUML sources and renders (components, snapshot flow, incident states, ledger model, recovery flow) and the two Excalidraw diagrams above.
 - [tools](tools): the scripts that render the diagrams through the PlantUML and Excalidraw MCP servers (`python3 tools/plantuml.py`, `python3 tools/excalidraw.py`; needs `npx`).
@@ -43,6 +44,10 @@ work that looks like an attack, three seeds each, every snapshot judged.
   work done since, which restoring the clean point alone would lose, 47 to 75 %
   kept for office, 87 to 99 % for developer, 33 to 50 % for server, and 95 % of
   the photo library's once its new photos are reviewed.
+- A snapshot of 2,000 files with 200 changed, judged in 7.5 ms; a plan over 10,000
+  files and 30 snapshots in 0.14 s; a clean room of 113 MB written again, verified
+  and cut over 3 s after its control plane was killed and restarted. More in
+  [docs/numbers.md](docs/numbers.md).
 
 ## Building and testing
 

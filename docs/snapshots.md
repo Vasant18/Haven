@@ -132,8 +132,10 @@ ledger when it starts.
 
 - **When a snapshot is due**: `every` after the last snapshot recorded or report
   kept (both dated by the control plane's clock), with at most one task out per
-  asset. A task not reported on within 30 minutes is handed out again. After a
-  failure, the next try waits a minute.
+  asset. While an agent is at a task it says so every 20 seconds; a task its
+  agent has fallen silent on for two minutes (it crashed, or its host did) is
+  handed out again. A second agent run by mistake for the same host cannot take a
+  task from one still at it. After a failure, the next try waits a minute.
 - **The catalog decides.** Every `poll` (5 s), the control plane reads each asset's
   set in ARK's catalog and records every backup it has not recorded yet, whoever
   committed it, as a `snapshot` record with the catalog's time, file count and

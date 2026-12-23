@@ -10,6 +10,7 @@ beyond loopback. ARK is expected beside this repository, in `../ark`.
 | `go test ./...` | random free loopback ports (Go's `httptest`), an ARK cluster inside the test process | for each test only |
 | `scripts/schedule.sh` | `127.0.0.1:17800` the control plane; `17811` to `17813` three ARK nodes | until the script ends |
 | `scripts/recovery.sh` | the same ports, so not at the same time as `schedule.sh` | until the script ends |
+| `scripts/kill.sh` | the same ports again, so on its own | until the script ends |
 | `haven-server run` by hand | `127.0.0.1:17800` unless `-listen` says otherwise | until stopped |
 
 Haven keeps to 17800 to 17899. Before a script, check its ports are free:
@@ -27,7 +28,20 @@ ends, pass or fail.
 go test ./...          # about a minute: the evaluation's matrix is most of it
 go test -short ./...   # without the matrix
 go test -race -short ./...    # about a minute and a half; before committing
-go test ./ledger -run '^$' -fuzz FuzzParse -fuzztime 30s
+go test -run '^$' -bench . ./...   # the benchmarks, in docs/numbers.md
+```
+
+The fuzzers, one at a time (Go runs one per package):
+
+```
+go test ./ledger -run '^$' -fuzz '^FuzzParse$' -fuzztime 30s
+go test ./ledger -run '^$' -fuzz '^FuzzParseManifest$' -fuzztime 30s
+go test ./measure -run '^$' -fuzz '^FuzzMeasures$' -fuzztime 30s
+go test ./api -run '^$' -fuzz '^FuzzPrintable$' -fuzztime 30s
+go test ./report -run '^$' -fuzz '^FuzzText$' -fuzztime 30s
+go test ./restore -run '^$' -fuzz '^FuzzPathsFor$' -fuzztime 30s
+go test ./investigator -run '^$' -fuzz '^FuzzServe$' -fuzztime 30s
+go test ./plan -run '^$' -fuzz '^FuzzHybrid$' -fuzztime 60s
 ```
 
 ## The evaluation
@@ -51,5 +65,10 @@ haven-sim -seeds 3     # every workload, attack and noise: about a minute and a 
   snapshot judged clean and the ledger verified; the web page served under its
   policy; and, before the approval, `haven-mcp` run over stdio with a reader's
   token, reading the report and giving an account. About three minutes.
+- `scripts/kill.sh`: the agent killed with SIGKILL in its first snapshot's
+  upload and while it writes a recovery's clean room, and the control plane killed
+  with the recovery under way; each time the target is the old tree or the new one,
+  and the recovery carries on. A tree of about 120 MB. About five and a half
+  minutes.
 - The web page's test (`server`, `TestThePageTakesAPersonThroughAPlan`) runs the
   page's script under Node if `node` is on the path, and is skipped if not.
