@@ -77,7 +77,7 @@ echo "the second quarter, written before the attack" >"$tree/reports/q2.txt"
 waitv 2
 echo "a line added to the notes before the attack" >>"$tree/notes.txt"
 waitv 3
-haven assets | grep -q "docs.*clean" || fail "not clean before the attack: $(haven assets)"
+[[ $(haven assets) =~ docs.*clean ]] || fail "not clean before the attack: $(haven assets)"
 ok "three snapshots of honest work, each judged clean"
 
 mkdir -p "$work/before"
@@ -91,7 +91,7 @@ echo "minutes of the meeting held during the attack" >"$tree/minutes.txt"
 waitv 4
 ledger | awk '$3 == "verdict"' | tail -1 | grep -q '"verdict":"infected"' || fail "the attack's snapshot: $(ledger | tail -2)"
 for _ in $(seq 20); do [[ $(count incident) == 1 ]] && break; sleep 0.5; done
-haven assets | grep -q "docs.*infected.*open" || fail "no open incident: $(haven assets)"
+[[ $(haven assets) =~ docs.*infected.*open ]] || fail "no open incident: $(haven assets)"
 ok "the attack is judged infected, isolated, and an incident opened"
 
 reader=$("$work/bin/haven-server" reader add -dir "$cp" investigator)
@@ -117,9 +117,9 @@ out=$(haven approve docs "$seq" "$code" 2>&1) || true
 [[ $out == *"approved: 1 of 1"* ]] || fail "the approval: $out"
 ok "planned with haven plan, refused with a wrong code, approved with the plan's code"
 
-for _ in $(seq 120); do haven recovery docs | grep -q "cut-over" && break; sleep 1; done
-haven recovery docs | grep -q "cut-over" || fail "no cutover: $(haven recovery docs)"
-haven recovery docs | grep -q "verified.*clean" || fail "not verified clean: $(haven recovery docs)"
+for _ in $(seq 120); do [[ $(haven recovery docs) == *"cut-over"* ]] && break; sleep 1; done
+[[ $(haven recovery docs) == *"cut-over"* ]] || fail "no cutover: $(haven recovery docs)"
+[[ $(haven recovery docs) =~ verified.*clean ]] || fail "not verified clean: $(haven recovery docs)"
 ok "the clean room written, verified clean, and cut over"
 
 cmp -s "$tree/notes.txt" "$work/before/notes.txt" && cmp -s "$tree/reports/q1.txt" "$work/before/reports/q1.txt" || fail "the encrypted files are not as they were"
@@ -132,7 +132,7 @@ ok "the encrypted files and the canary as they were, the honest work kept, the n
 
 waitv 5
 ledger | awk '$3 == "verdict"' | tail -1 | grep -q '"verdict":"clean"' || fail "the snapshot after the recovery: $(ledger | tail -2)"
-haven assets | grep -q "docs.*clean.*closed.*cut-over" || fail "$(haven assets)"
+[[ $(haven assets) =~ docs.*clean.*closed.*cut-over ]] || fail "$(haven assets)"
 "$work/bin/haven-server" ledger -dir "$cp" -verify docs | tail -1 | grep -q "verified" || fail "the ledger does not verify"
 ok "the next snapshot is judged clean, the incident closed, and the ledger verifies"
 
