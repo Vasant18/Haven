@@ -892,3 +892,18 @@ func TestAProgramIsMeasuredByItsFirstChunk(t *testing.T) {
 		}
 	}
 }
+
+// A note dropped in one place is not counted, but it is kept: a plan leaves it
+// out. A person's text with a word or two of a note's is not.
+func TestANoteAloneIsKeptNotCounted(t *testing.T) {
+	w := warmed(t)
+	w.files["README_DECRYPT.txt"] = []byte("Your files are encrypted. To decrypt them, send 0.1 bitcoin to the wallet below and contact us with your unique id.\n")
+	w.files["docs/crypto-article.txt"] = []byte("The bitcoin price fell again this week, and wallet makers say little.\n")
+	v, ev := w.snap()
+	if v.Stats.Notes != 0 || v.Verdict != entry.Clean {
+		t.Errorf("a note alone counted: %+v", v)
+	}
+	if len(ev.Notes) != 1 || !ev.Notes[0].Alone || ev.Notes[0].Paths[0] != "README_DECRYPT.txt" {
+		t.Errorf("%+v", ev.Notes)
+	}
+}

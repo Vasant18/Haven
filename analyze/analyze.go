@@ -124,6 +124,9 @@ type NoteSeen struct {
 	Paths   []string   `json:"paths"`
 	Copies  int        `json:"copies"`
 	Excerpt string     `json:"excerpt"`
+	// Alone is a note in fewer than three directories: not counted, as a person's
+	// own text can say the same words, but kept, so a plan leaves it out.
+	Alone bool `json:"alone,omitempty"`
 }
 
 // CanarySeen is a canary that is not as it was planted.
@@ -442,10 +445,12 @@ func (a *analysis) findNotes(ctx context.Context, changes []change) error {
 		g.paths = append(g.paths, c.path)
 		g.dirs[path.Dir(c.path)] = true
 	}
-	var many []*group
+	var many, alone []*group
 	for _, g := range groups {
 		if len(g.dirs) >= 3 {
 			many = append(many, g)
+		} else {
+			alone = append(alone, g)
 		}
 	}
 	slices.SortFunc(many, func(x, y *group) int {
@@ -465,8 +470,22 @@ func (a *analysis) findNotes(ctx context.Context, changes []change) error {
 		}
 		a.notes = append(a.notes, NoteSeen{Chunk: g.h, Paths: g.paths[:min(len(g.paths), entry.MaxFindingFiles)], Copies: len(g.paths), Excerpt: excerpt(text)})
 	}
+	slices.SortFunc(alone, func(x, y *group) int { return strings.Compare(x.paths[0], y.paths[0]) })
+	for _, g := range alone[:min(len(alone), maxAlone)] {
+		text, err := a.s.readText(ctx, g.h)
+		if err != nil {
+			return err
+		}
+		if s, o := noteWords(text); s >= 2 && s+o >= 4 {
+			a.notes = append(a.notes, NoteSeen{Chunk: g.h, Paths: g.paths, Copies: len(g.paths), Excerpt: excerpt(text), Alone: true})
+		}
+	}
 	return nil
 }
+
+// maxAlone is how many small files added in one place a snapshot's analysis
+// reads for a note.
+const maxAlone = 50
 
 // excerpt is the start of a note, as plain printable text: the note is the
 // attacker's, and whoever reads the excerpt reads it as data.
