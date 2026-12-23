@@ -88,19 +88,23 @@ type Evidence struct {
 
 // Measured is one changed file, as measured.
 type Measured struct {
-	Path       string  `json:"path"`
-	Kind       string  `json:"kind"`
-	From       string  `json:"from,omitempty"`
-	Size       int64   `json:"size"`
-	OldSize    int64   `json:"old_size,omitempty"`
-	Entropy    float64 `json:"entropy"`
-	OldEntropy float64 `json:"old_entropy,omitempty"`
+	Path string `json:"path"`
+	Kind string `json:"kind"`
+	From string `json:"from,omitempty"`
+	// Chunk is the chunk sampled: the first of the new contents that is new.
+	Chunk      chunk.Hash `json:"chunk,omitzero"`
+	Size       int64      `json:"size"`
+	OldSize    int64      `json:"old_size,omitempty"`
+	Entropy    float64    `json:"entropy"`
+	OldEntropy float64    `json:"old_entropy,omitempty"`
 	// Random is random and not compressed, as ciphertext is.
 	Random     bool `json:"random,omitempty"`
 	WasRandom  bool `json:"was_random,omitempty"`
 	Compressed bool `json:"compressed,omitempty"`
 	Zeroed     bool `json:"zeroed,omitempty"`
-	Partial    bool `json:"partial,omitempty"`
+	// Zero is a sample of nothing but zeros, whatever there was before.
+	Zero    bool `json:"zero,omitempty"`
+	Partial bool `json:"partial,omitempty"`
 	// Format and OldFormat are the kinds of file it started as, when its first
 	// chunk changed; FormatLost is a file that was random and of a known kind, and
 	// is now of no kind in the same family (a JPEG made a WebP was converted; one
@@ -112,9 +116,11 @@ type Measured struct {
 
 // NoteSeen is a ransom note, and where its copies are.
 type NoteSeen struct {
-	Paths   []string `json:"paths"`
-	Copies  int      `json:"copies"`
-	Excerpt string   `json:"excerpt"`
+	// Chunk holds the note: every copy is this one chunk.
+	Chunk   chunk.Hash `json:"chunk"`
+	Paths   []string   `json:"paths"`
+	Copies  int        `json:"copies"`
+	Excerpt string     `json:"excerpt"`
 }
 
 // CanarySeen is a canary that is not as it was planted.
@@ -329,7 +335,8 @@ func (a *analysis) measure(ctx context.Context, c change, pairedOld manifest.Ent
 		if at < 0 {
 			return m, nil
 		}
-		ns, err := a.s.measure(ctx, c.new.Chunks[at])
+		m.Chunk = c.new.Chunks[at]
+		ns, err := a.s.measure(ctx, m.Chunk)
 		if err != nil {
 			return m, err
 		}
@@ -349,7 +356,7 @@ func (a *analysis) measure(ctx context.Context, c change, pairedOld manifest.Ent
 		}
 		kept := slices.ContainsFunc(c.new.Chunks, func(h chunk.Hash) bool { return oldSet[h] })
 		m.Entropy, m.OldEntropy, m.Random, m.WasRandom, m.Compressed = round(ns.Entropy), round(os.Entropy), ns.Random, os.Random, ns.Compressed
-		m.Zeroed = ns.Zero && !os.Zero
+		m.Zeroed, m.Zero = ns.Zero && !os.Zero, ns.Zero
 		m.Partial = len(c.new.Chunks) >= 2 && kept && ns.Random && !os.Random
 		if at == 0 && oldAt == 0 {
 			m.Format, m.OldFormat = ns.Format, os.Format
@@ -358,11 +365,12 @@ func (a *analysis) measure(ctx context.Context, c change, pairedOld manifest.Ent
 		return m, nil
 	}
 	// Added.
-	ns, err := a.s.measure(ctx, c.new.Chunks[0])
+	m.Chunk = c.new.Chunks[0]
+	ns, err := a.s.measure(ctx, m.Chunk)
 	if err != nil {
 		return m, err
 	}
-	m.Entropy, m.Random, m.Compressed = round(ns.Entropy), ns.Random, ns.Compressed
+	m.Entropy, m.Random, m.Compressed, m.Zero, m.Format = round(ns.Entropy), ns.Random, ns.Compressed, ns.Zero, ns.Format
 	if pairedFrom != "" {
 		m.From, m.OldSize = pairedFrom, pairedOld.Size
 		if len(pairedOld.Chunks) > 0 {
@@ -431,7 +439,7 @@ func (a *analysis) findNotes(ctx context.Context, changes []change) error {
 		for _, p := range g.paths {
 			a.example("note", p)
 		}
-		a.notes = append(a.notes, NoteSeen{Paths: g.paths[:min(len(g.paths), entry.MaxFindingFiles)], Copies: len(g.paths), Excerpt: excerpt(text)})
+		a.notes = append(a.notes, NoteSeen{Chunk: g.h, Paths: g.paths[:min(len(g.paths), entry.MaxFindingFiles)], Copies: len(g.paths), Excerpt: excerpt(text)})
 	}
 	return nil
 }
