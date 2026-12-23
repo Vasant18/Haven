@@ -492,3 +492,49 @@ func TestAProgramIsKnownByItsFirstChunk(t *testing.T) {
 		t.Errorf("%+v %+v", p.Cost, p.Items)
 	}
 }
+
+// The tree keeps the base's directories, empty ones too, with their modes; a
+// directory that came later has the newest mode seen.
+func TestDirectoriesKeepTheirModes(t *testing.T) {
+	dir := func(path string, mode uint32) manifest.Entry {
+		return manifest.Entry{Path: path, Kind: manifest.Dir, Mode: mode}
+	}
+	base := []manifest.Entry{dir("docs", 0o750), dir("empty", 0o700), e("docs/a.txt", "a0")}
+	s0, s1, s2 := snap(0, entry.Clean, base...), snap(1, entry.Clean, base...), snap(2, entry.Clean, base...)
+	s3 := snap(3, entry.Infected, dir("docs", 0o000), dir("empty", 0o700), e("docs/a.txt", "a-enc"), dir("new", 0o711), e("new/b.txt", "b"))
+	measured(&s3, analyze.Measured{Path: "docs/a.txt", Kind: "modified", Random: true}, analyze.Measured{Path: "new/b.txt", Kind: "added"})
+	snaps := []Snapshot{s0, s1, s2, s3}
+	inc, _ := Find(snaps, Options{Margin: asset.Margin{Snapshots: 2}})
+	p, err := Hybrid(snaps, inc, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	modes := map[string]uint32{}
+	for _, en := range p.Tree.Entries {
+		if en.Kind == manifest.Dir {
+			modes[en.Path] = en.Mode
+		}
+	}
+	if len(modes) != 3 || modes["docs"] != 0o750 || modes["empty"] != 0o700 || modes["new"] != 0o711 {
+		t.Errorf("%v", modes)
+	}
+}
+
+// A file that came after the base, whose only version was left out, takes no
+// empty version after: nothing was ever taken for it to be.
+func TestAnEmptyFileIsNoVersionTaken(t *testing.T) {
+	base := []manifest.Entry{e("a.txt", "a0")}
+	s0, s1, s2 := snap(0, entry.Clean, base...), snap(1, entry.Clean, base...), snap(2, entry.Clean, base...)
+	s3 := snap(3, entry.Infected, e("a.txt", "a0"), e("new.bin", "enc"))
+	measured(&s3, analyze.Measured{Path: "new.bin", Kind: "added", Random: true})
+	s4 := snap(4, entry.Infected, e("a.txt", "a0"), manifest.Entry{Path: "new.bin", Kind: manifest.File, Mode: 0o644})
+	snaps := []Snapshot{s0, s1, s2, s3, s4}
+	inc, _ := Find(snaps, Options{Margin: asset.Margin{Snapshots: 2}})
+	p, err := Hybrid(snaps, inc, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slices.ContainsFunc(p.Tree.Entries, func(en manifest.Entry) bool { return en.Path == "new.bin" }) {
+		t.Errorf("%+v", p.Items)
+	}
+}

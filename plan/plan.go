@@ -10,6 +10,7 @@ package plan
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -19,7 +20,6 @@ import (
 	"github.com/Vasant18/haven/analyze"
 	"github.com/Vasant18/haven/asset"
 	"github.com/Vasant18/haven/canary"
-	"github.com/Vasant18/haven/cluster"
 	"github.com/Vasant18/haven/entry"
 	"github.com/Vasant18/haven/measure"
 )
@@ -298,7 +298,9 @@ func Hybrid(snaps []Snapshot, inc Incident, canaries []canary.Planted) (Plan, er
 					if j.moved[i] == nil {
 						j.moved[i] = map[string]bool{}
 					}
-					j.moved[i][key(v.entry.Chunks)] = true
+					if len(v.entry.Chunks) > 0 {
+						j.moved[i][key(v.entry.Chunks)] = true
+					}
 				}
 			} else {
 				s.why = reason
@@ -387,7 +389,16 @@ func Hybrid(snaps []Snapshot, inc Incident, canaries []canary.Planted) (Plan, er
 		}
 	}
 	var err error
-	if p.Tree, p.ID, err = encode(tree); err != nil {
+	// Directories as the base had them, or as the newest snapshot with them has.
+	dirs := map[string]manifest.Entry{}
+	for i := len(snaps) - 1; i >= inc.CleanPoint; i-- {
+		for _, e := range snaps[i].Manifest.Entries {
+			if e.Kind == manifest.Dir {
+				dirs[e.Path] = e
+			}
+		}
+	}
+	if p.Tree, p.ID, err = encode(tree, dirs, base.Manifest); err != nil {
 		return p, err
 	}
 	both := map[string]manifest.Entry{}
@@ -397,7 +408,7 @@ func Hybrid(snaps []Snapshot, inc Incident, canaries []canary.Planted) (Plan, er
 	for path, e := range reviewTree {
 		both[path] = e
 	}
-	if p.WithReview, p.ReviewID, err = encode(both); err != nil {
+	if p.WithReview, p.ReviewID, err = encode(both, dirs, base.Manifest); err != nil {
 		return p, err
 	}
 	p.Cost.Files = len(tree)
@@ -439,18 +450,31 @@ func indexOf(snaps []Snapshot) index {
 	return ix
 }
 
-func encode(tree map[string]manifest.Entry) (manifest.Manifest, chunk.Hash, error) {
+// encode is the manifest of tree's files, the directories they are in, and the
+// directories the base had though they hold nothing, each with its mode from dirs.
+func encode(tree, dirs map[string]manifest.Entry, base manifest.Manifest) (manifest.Manifest, chunk.Hash, error) {
 	var entries []manifest.Entry
-	for _, path := range slices.Sorted(func(yield func(string) bool) {
-		for k := range tree {
-			if !yield(k) {
-				return
-			}
-		}
-	}) {
+	have := map[string]bool{}
+	for _, path := range slices.Sorted(maps.Keys(tree)) {
 		entries = append(entries, tree[path])
+		for d := path; strings.Contains(d, "/"); {
+			d = d[:strings.LastIndexByte(d, '/')]
+			have[d] = true
+		}
 	}
-	raw, err := manifest.Encode(manifest.Manifest{Entries: cluster.WithDirs(entries)})
+	for _, e := range base.Entries {
+		if e.Kind == manifest.Dir {
+			have[e.Path] = true
+		}
+	}
+	for _, d := range slices.Sorted(maps.Keys(have)) {
+		e, ok := dirs[d]
+		if !ok {
+			e = manifest.Entry{Path: d, Kind: manifest.Dir, Mode: 0o755}
+		}
+		entries = append(entries, e)
+	}
+	raw, err := manifest.Encode(manifest.Manifest{Entries: entries})
 	if err != nil {
 		return manifest.Manifest{}, chunk.Hash{}, err
 	}
@@ -555,7 +579,7 @@ func (j *judge) take(v version, s *fileState) (bool, string) {
 		return false, fmt.Sprintf("deleted in snapshot %d, at or after the onset", v.at)
 	}
 	hs := v.entry.Chunks
-	if s.present && (key(hs) == s.base && s.base != "" || key(hs) == s.last) {
+	if s.present && (key(hs) == s.base && s.base != "" || key(hs) == s.last && s.last != "") {
 		return true, ""
 	}
 	if len(hs) == 1 && j.ix.notes[v.at][hs[0]] {
