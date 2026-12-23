@@ -7,7 +7,7 @@
 | The analyzer | built | [docs/analyzer.md](docs/analyzer.md): manifests diffed and changed chunks sampled from ARK, ten rules with suspect and infected lines from each asset's own clean history, learning, burn over a day, guards against a baseline taught by an attack, the agent's report checked against ARK; every snapshot judged in the control plane, measurements kept as evidence |
 | The simulator and the evaluation | built | [docs/evaluation.md](docs/evaluation.md): four workloads, twelve attacks, five noises, every snapshot judged; all attacks caught, none of the noise or honest work called an attack; `haven-sim` prints the tables and a test holds the code to them. What the matrix found was fixed: compressed files, bulk photo encryption, files that lose their format, token stand-ins |
 | Isolation | built | [docs/isolation.md](docs/isolation.md): a snapshot not judged clean, and the 48 before it, locked for the ledger's lock and recorded; caught up after a crash; retention seen to forget around it |
-| The clean point and the hybrid plan | | |
+| The clean point and the hybrid plan | built | [docs/plan.md](docs/plan.md): incidents found from the ledger's verdicts, the onset moved back to where a burn began, the clean point a margin before it; a plan that keeps every later version whose chunks the evidence vouches for, undoes the attack's deletions, sees moves, and puts photos, archives and programs to a person; recorded with its trees as evidence. In the simulator no plan holds any of the attack's work |
 | Recovery | | |
 | API, CLI and web page | | |
 | The investigator and the report | | |

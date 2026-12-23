@@ -160,18 +160,26 @@ operator sets (default: two snapshots; a length of time can be required as well)
 
 ## The clean point, and recovering without losing a day
 
-- **Onset** is the first snapshot whose verdict is not clean, found by walking
-  back from the newest snapshot that is. Snapshots after it are not trusted, even
-  if they score clean (an attacker who has finished may leave quiet snapshots).
-- **Clean point** is the newest snapshot at least the margin before the onset.
+- **Incident.** The latest run of verdicts that are not clean, each less than a
+  day after the one before it: an attacker who pauses is still the same attack.
+- **Onset** is the incident's first verdict not clean, or earlier when the burn
+  fired: the first snapshot in the day before the alarm that added to the burn.
+  Snapshots after it are not trusted, even if they score clean (an attacker who has
+  finished may leave quiet snapshots).
+- **Clean point** is the newest snapshot judged clean at least the margin before
+  the onset.
 - **Hybrid plan.** The loss from restoring the clean point is everything that
   changed since. Most of it is honest. Haven's plan restores the clean point as the
-  base, then, for every file that changed later, takes its newest version that was
-  *not* flagged (a file is flagged if the analyzer's evidence names it, or if it
-  changed in a snapshot at or after the onset and looks random where it was not
-  before). The plan lists what it restores from the base, what it lays over
-  it and from which snapshot, what it leaves out and why, and the cost in files and
-  bytes. The operator may take the plain clean point instead.
+  base, then goes forward through every later version of every file, the margin's
+  too, and takes one only if every chunk of it is vouched for: held by the clean
+  point, held by a version already taken, or the chunk the analyzer measured,
+  measured plain with nothing flagged. A file whose version was left out takes no
+  later version built on it; deletions after the onset are undone unless they are
+  half of a move. New photos, archives and programs, which the evidence cannot
+  vouch for and which may well be honest, wait for a person in a second tree. The
+  plan lists what it restores from the base, what it lays over it and from which
+  snapshot, what it leaves out and why, and the cost in files and bytes. The
+  operator may take the plain clean point instead. See [docs/plan.md](docs/plan.md).
 - **Multiple assets** form a small graph (the database before the application that
   uses it); the plan is a topological order, and an asset's recovery waits for the
   ones it depends on.

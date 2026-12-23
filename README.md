@@ -15,6 +15,7 @@ Haven takes snapshots of a host into ARK, reads them back from ARK (never from t
 - [docs/analyzer.md](docs/analyzer.md): how a snapshot is judged, the rules and their baselines.
 - [docs/evaluation.md](docs/evaluation.md): every attack and every noise on four workloads, and what was caught when.
 - [docs/isolation.md](docs/isolation.md): what is locked when a snapshot is not judged clean.
+- [docs/plan.md](docs/plan.md): where an incident began, the clean point, and the plan that keeps honest work.
 - [RUNNING.md](RUNNING.md): tests, scripts and the ports they use.
 - [docs/diagrams](docs/diagrams): PlantUML sources and renders (components, snapshot flow, incident states, ledger model, recovery flow) and the two Excalidraw diagrams above.
 - [tools](tools): the scripts that render the diagrams through the PlantUML and Excalidraw MCP servers (`python3 tools/plantuml.py`, `python3 tools/excalidraw.py`; needs `npx`).
@@ -33,6 +34,12 @@ work that looks like an attack, three seeds each, every snapshot judged.
   with 5 to 13 % of the files encrypted by then.
 - No honest work called an attack: 60 runs of noise, none infected; 648 snapshots
   of the workloads left alone, every one clean.
+- The recovery planned after each attack: the clean point two snapshots before
+  it began (one, in the single cell whose first hour reached no snapshot); no plan holding a single chunk the attack wrote; everything the attack
+  destroyed back (photos imported in the margin, with review); and of the honest
+  work done since, which restoring the clean point alone would lose, 47 to 75 %
+  kept for office, 87 to 99 % for developer, 33 to 62 % for server, and 95 % of
+  the photo library's once its new photos are reviewed.
 
 ## Building and testing
 

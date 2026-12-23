@@ -41,4 +41,4 @@ haven-sim -seeds 3     # every workload, attack and noise: about a minute and a 
   real binaries; an asset snapshotted every minute, its ledger read back, the
   latest snapshot restored and compared with `diff -r`, the control plane
   restarted, and a canary encrypted on the host to see the next snapshot judged
-  infected. About two and a half minutes.
+  infected, isolated, and an incident opened. About two and a half minutes.
