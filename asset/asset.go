@@ -52,6 +52,9 @@ type Policy struct {
 	// Exclude lists paths, as slash-separated globs relative to the asset's
 	// directory, that are not snapshotted (caches, build output).
 	Exclude []string `json:"exclude,omitempty"`
+	// Approvals is how many people must approve a recovery plan, each with their
+	// own operator's token.
+	Approvals int `json:"approvals"`
 }
 
 // Margin is how far before the onset the clean point must be: at least Snapshots
@@ -81,6 +84,7 @@ var Defaults = Policy{
 	Margin:      Margin{Snapshots: 2},
 	Canaries:    8,
 	Sensitivity: Normal,
+	Approvals:   1,
 }
 
 const (
@@ -88,6 +92,7 @@ const (
 	maxCanaries = 64
 	maxExclude  = 256
 	maxDepends  = 32
+	maxApprove  = 5
 )
 
 // WithDefaults fills in the fields of the policy that are unset. Retention is
@@ -115,6 +120,9 @@ func (a Asset) WithDefaults() Asset {
 	}
 	if p.Sensitivity == "" {
 		p.Sensitivity = d.Sensitivity
+	}
+	if p.Approvals == 0 {
+		p.Approvals = d.Approvals
 	}
 	return a
 }
@@ -147,6 +155,8 @@ func (a Asset) Check() error {
 		return fmt.Errorf("asset %s: between 1 and %d canaries, not %d", a.Name, maxCanaries, p.Canaries)
 	case p.Sensitivity != Low && p.Sensitivity != Normal && p.Sensitivity != High:
 		return fmt.Errorf("asset %s: sensitivity %q is not low, normal or high", a.Name, p.Sensitivity)
+	case p.Approvals < 1 || p.Approvals > maxApprove:
+		return fmt.Errorf("asset %s: between 1 and %d approvals, not %d", a.Name, maxApprove, p.Approvals)
 	case len(p.Exclude) > maxExclude:
 		return fmt.Errorf("asset %s: more than %d exclusions", a.Name, maxExclude)
 	case len(a.DependsOn) > maxDepends:
