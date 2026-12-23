@@ -48,12 +48,13 @@ wrong seen. A version is taken only if every chunk of it is vouched for:
   line written to a log the attack encrypted, measures as not random; a file
   written anew over it measures the same, and one chunk's sample cannot tell the
   two apart, so neither is taken.
-- **Nothing destroyed.** A truncation, a file emptied, or another file's contents
-  written over it adds no chunk anyone must vouch for, and destroys what was
-  there. So a file that was there takes a version made only of chunks held before
-  just when it held those contents itself (put back as it was); a file that was not
-  there takes one (a move, a copy). No version less than half the size of the one
-  before it is taken.
+- **Nothing destroyed.** A truncation, a file emptied, another file's contents
+  written over it, or an older version of itself put back adds no chunk anyone must
+  vouch for, and destroys what was there. So a file that was there takes a version
+  made only of chunks held before just when it is the base's contents or the
+  version last taken; a file that was not there takes one (a move, a copy). No
+  version of half the size the file most held, or less, is taken, so it cannot be
+  cut down a step at a time either.
 - **Deletions** before the onset stand. One at or after it stands only as half of
   a move: the same contents written elsewhere in the same snapshot, and taken.
   Every other deletion from then on is undone, and the file restored.
@@ -64,8 +65,8 @@ review instead: a new file of a known kind that is random as its kind is (a phot
 imported, an archive downloaded), and anything that runs or starts things: by its
 name (scripts, binaries, installers, service and launch files), its place (`.ssh`,
 shell profiles, cron, launch agents, systemd, startup folders, git hooks), its
-executable bit, or the signature any version of it was measured with (ELF, PE,
-Mach-O, `#!`, OLE), whatever it measures as. The plan keeps two trees: the one it restores,
+executable bit, or the signature of its first chunk, old or new, whichever chunk
+changed (ELF, PE, Mach-O, `#!`, OLE), whatever it measures as. The plan keeps two trees: the one it restores,
 and the one with the files waiting for review taken too, which is what is restored
 if a person says so. For each file waiting, the newest version that could be
 honest is the one offered, which is often the last one before the attack ruined
@@ -112,9 +113,11 @@ out in the evaluation.
   encrypted mailbox, and a configuration written over an encrypted one, left out;
   a move of honest contents kept, and a move of encrypted ones put back; a file
   truncated, emptied, written over with another's contents, cut to a little plain
-  text, or deleted and written again from another file, each kept at its base, and
-  one put back as it was taken; a script, a binary changed past its first chunk, a
-  key added to `authorized_keys`, a file turned into a script, and a new photo
+  text, cut down a step at a time, put back to an older version of itself, or
+  deleted and written again from another file, each kept at its base or its last
+  version taken, and one put back as it was taken; a script, a binary changed past its first chunk, a
+  key added to `authorized_keys`, a file turned into a script, a binary without
+  its executable bit known by its first chunk, and a new photo
   waiting for review, the photo's newest honest version offered.
 - In the control plane: an infected verdict opens an incident, later alarms in it
   add no record, and one left unrecorded by a crash is recorded at the next tick;
