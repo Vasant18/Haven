@@ -245,3 +245,23 @@ type Recovery struct {
 
 // VerificationEvidence is what the analyzer measured of a recovery's tree.
 const VerificationEvidence = "verification.json"
+
+// AccountNote is the note of an investigator's account.
+const AccountNote = "an investigator's account"
+
+// Account is a ledger.KindNote record of an investigator's account of an
+// incident: what a model said happened, held to the ledger. It decides nothing.
+type Account struct {
+	Note   string `json:"note"` // AccountNote
+	Author string `json:"author"`
+	// Onset names the incident it is of.
+	Onset chunk.Hash `json:"onset"`
+	Text  string     `json:"text"`
+	// CleanPoint is the clean point it would choose, if it would; Agrees, whether
+	// that is the one the code chose.
+	CleanPoint chunk.Hash `json:"clean_point,omitzero"`
+	Agrees     bool       `json:"agrees,omitempty"`
+	// Rejected is what it said that the ledger does not bear out: a snapshot or a
+	// file that is not the incident's, a clean point that is not a candidate.
+	Rejected []string `json:"rejected,omitempty"`
+}
