@@ -94,6 +94,20 @@ for _ in $(seq 20); do [[ $(count incident) == 1 ]] && break; sleep 0.5; done
 haven assets | grep -q "docs.*infected.*open" || fail "no open incident: $(haven assets)"
 ok "the attack is judged infected, isolated, and an incident opened"
 
+reader=$("$work/bin/haven-server" reader add -dir "$cp" investigator)
+onset=$(ledger | awk '$3 == "verdict"' | tail -1 | grep -o '"snapshot":"[0-9a-f]*"' | cut -d'"' -f4)
+mcp() {
+  printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}' \
+    '{"jsonrpc":"2.0","method":"notifications/initialized"}' "$@" |
+    HAVEN_READ_TOKEN=$reader "$work/bin/haven-mcp" -server http://127.0.0.1:17800
+}
+out=$(mcp '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"incident_report","arguments":{"asset":"docs"}}}' \
+  "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"give_account\",\"arguments\":{\"asset\":\"docs\",\"text\":\"The attack began at ${onset:0:12}: two files and a canary encrypted in place, and a ransom note.\",\"files\":[\"notes.txt\",\"/etc/passwd\"]}}}")
+[[ $out == *"Incident report: docs"* && $out == *"not in the incident"* ]] || fail "the investigator's tools: $out"
+HAVEN_OPERATOR_TOKEN=$reader haven plan docs >/dev/null 2>&1 && fail "a reader made a plan"
+haven report docs | grep -q "The attack began at ${onset:0:12}" || fail "the account is not in the report: $(haven report docs)"
+ok "the investigator, over haven-mcp with a reader's token, read the report and gave an account, held to the ledger; a reader cannot plan"
+
 haven plan docs >"$work/plan.txt" || fail "haven plan: $(cat "$work/plan.txt")"
 read -r seq code < <(awk '/approve with:/ {print $6, $7}' "$work/plan.txt")
 [[ -n $seq && -n $code ]] || fail "no approval line: $(cat "$work/plan.txt")"
