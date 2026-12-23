@@ -105,14 +105,21 @@ func (e *env) open() {
 
 // runAgent runs an agent for the asset's host until the test ends.
 func (e *env) runAgent() {
+	e.runAgentWith(e.t.TempDir(), "")
+}
+
+// runAgentWith runs an agent with its state in state and scanner, if any, run
+// over clean rooms; it returns a stop that waits for it to stop.
+func (e *env) runAgentWith(state, scanner string) (stop func()) {
 	ctx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
-	e.t.Cleanup(func() { cancel(); <-done })
-	state := e.t.TempDir()
+	stopped := sync.OnceFunc(func() { cancel(); <-done })
+	e.t.Cleanup(stopped)
 	go func() {
 		defer close(done)
-		agent.Run(ctx, agent.Config{Server: e.http.URL, Token: e.token, Host: "laptop", State: state, Wait: 300 * time.Millisecond, Logf: e.t.Logf})
+		agent.Run(ctx, agent.Config{Server: e.http.URL, Token: e.token, Host: "laptop", State: state, Wait: 300 * time.Millisecond, Logf: e.t.Logf, Scanner: scanner})
 	}()
+	return stopped
 }
 
 func (e *env) records(kind ledger.Kind) []ledger.Record {

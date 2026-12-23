@@ -121,6 +121,9 @@ func (s *Server) Plan(ctx context.Context, name string) (plan.Plan, int64, error
 	if inc.CleanPoint < 0 {
 		return plan.Plan{}, 0, errors.New("no snapshot judged clean is far enough before the onset to recover from")
 	}
+	if last, ok := lastIncident(t.ledger); ok && last.Status != "open" && last.Onset == snaps[inc.Onset].ID {
+		return plan.Plan{}, 0, errors.New("the incident is closed: it was recovered from")
+	}
 	cl, err := s.cfg.Conn.Chunks(ctx)
 	if err != nil {
 		return plan.Plan{}, 0, err

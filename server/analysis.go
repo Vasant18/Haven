@@ -33,6 +33,9 @@ func (s *Server) analyzeAll(ctx context.Context, t *tracked) error {
 
 type analysisJob struct {
 	cur, prev *entry.Snapshot
+	// recovered is the recovery cut over since prev, if one was: the snapshot is
+	// compared with the tree it restored instead.
+	recovered *entry.Recovery
 	seq       int64 // the snapshot's record
 	canaries  []canary.Planted
 	history   []entry.Verdict
@@ -55,6 +58,7 @@ func (s *Server) nextAnalysis(t *tracked) (analysisJob, bool, error) {
 		}
 	}
 	var prev *entry.Snapshot
+	var recovered *entry.Recovery
 	var canaries []canary.Planted
 	reports := map[chunk.Hash]int64{}
 	var found *entry.Snapshot
@@ -75,6 +79,17 @@ func (s *Server) nextAnalysis(t *tracked) (analysisJob, bool, error) {
 				return job, false, err
 			}
 			reports[rep.Snapshot] = r.Seq
+		case ledger.KindRecovery:
+			if found != nil {
+				continue
+			}
+			var rec entry.Recovery
+			if err := r.Decode(&rec); err != nil {
+				return job, false, err
+			}
+			if rec.Step == entry.StepCutOver {
+				recovered = &rec
+			}
 		case ledger.KindSnapshot:
 			if found != nil {
 				continue
@@ -87,13 +102,13 @@ func (s *Server) nextAnalysis(t *tracked) (analysisJob, bool, error) {
 				found, foundSeq = &sn, r.Seq
 				continue
 			}
-			prev = &sn
+			prev, recovered = &sn, nil
 		}
 	}
 	if found == nil {
 		return job, false, nil
 	}
-	job = analysisJob{cur: found, prev: prev, seq: foundSeq, canaries: canaries, history: history, reportSeq: reports[found.ID]}
+	job = analysisJob{cur: found, prev: prev, recovered: recovered, seq: foundSeq, canaries: canaries, history: history, reportSeq: reports[found.ID]}
 	return job, true, nil
 }
 
@@ -107,7 +122,17 @@ func (s *Server) analyzeOne(ctx context.Context, t *tracked, job analysisJob) er
 		return err
 	}
 	in := analyze.Input{Asset: t.asset, Cur: cur, Chunks: cl, Cache: s.cache, Canaries: job.canaries, History: job.history}
-	if job.prev != nil {
+	switch {
+	case job.recovered != nil:
+		rv, err := s.loadTree(ctx, t, *job.recovered)
+		if err != nil {
+			return err
+		}
+		in.Prev = &analyze.Snapshot{ID: rv.rec.Tree, Manifest: rv.tree}
+		if job.prev != nil {
+			in.Prev.At = job.prev.At
+		}
+	case job.prev != nil:
 		p, err := s.snapshotOf(ctx, cl, *job.prev)
 		if err != nil {
 			return err

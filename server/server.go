@@ -90,10 +90,11 @@ type Server struct {
 // tracked is what the control plane knows of one asset, all of it read back from
 // the asset's ledger when the control plane starts.
 type tracked struct {
-	asset     asset.Asset
-	ledger    *ledger.Ledger
-	sync      sync.Mutex // one reading of the catalog at a time
-	analyzing sync.Mutex // one analysis at a time
+	asset      asset.Asset
+	ledger     *ledger.Ledger
+	sync       sync.Mutex // one reading of the catalog at a time
+	analyzing  sync.Mutex // one analysis at a time
+	recovering sync.Mutex // one change to a recovery at a time
 
 	// Under Server.mu:
 	recorded map[chunk.Hash]bool // snapshots in the ledger
@@ -102,7 +103,8 @@ type tracked struct {
 	canaries bool                // canaries were found in a snapshot
 	task     *issued
 	retryAt  time.Time
-	removed  bool // gone from the registry
+	removed  bool      // gone from the registry
+	recovery *recovery // under way; no snapshots are taken meanwhile
 }
 
 type issued struct {
@@ -246,9 +248,17 @@ func (s *Server) setUp(ctx context.Context, a asset.Asset) error {
 			return err
 		}
 	}
+	rv, err := s.loadRecovery(ctx, t)
+	if err != nil {
+		return err
+	}
+	t.recovery = rv
 	s.mu.Lock()
 	if old, ok := s.assets[a.Name]; ok {
 		t.task, t.retryAt = old.task, old.retryAt
+		if rv != nil && old.recovery != nil && old.recovery.rec.ID == rv.rec.ID {
+			rv.task, rv.retryAt = old.recovery.task, old.recovery.retryAt
+		}
 	}
 	s.assets[a.Name] = t
 	s.mu.Unlock()
@@ -376,7 +386,8 @@ func (s *Server) Ledger(name string) (*ledger.Ledger, bool) {
 	return t.ledger, true
 }
 
-// claim hands out the snapshots due on host's assets, as tasks.
+// claim hands out the snapshots due on host's assets, and the steps of their
+// recoveries, as tasks.
 func (s *Server) claim(host string) []agentapi.Task {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -384,7 +395,16 @@ func (s *Server) claim(host string) []agentapi.Task {
 	var out []agentapi.Task
 	for _, name := range slices.Sorted(maps.Keys(s.assets)) {
 		t := s.assets[name]
-		if t.removed || t.asset.Host != host || now.Before(t.retryAt) {
+		if t.removed || t.asset.Host != host {
+			continue
+		}
+		if t.recovery != nil {
+			if task, ok := s.recoveryTask(t, host, now); ok {
+				out = append(out, task)
+			}
+			continue
+		}
+		if now.Before(t.retryAt) {
 			continue
 		}
 		if t.task != nil && now.Sub(t.task.at) < s.cfg.TaskTimeout {
@@ -393,15 +413,19 @@ func (s *Server) claim(host string) []agentapi.Task {
 		if !t.last.IsZero() && now.Sub(t.last) < t.asset.Policy.Every.D() {
 			continue
 		}
-		var id [16]byte
-		rand.Read(id[:])
-		t.task = &issued{id: hex.EncodeToString(id[:]), host: host, at: now}
+		t.task = &issued{id: newTaskID(), host: host, at: now}
 		if !t.canaries {
 			t.task.baits = canary.Make(s.secret, name, t.asset.Policy.Canaries)
 		}
 		out = append(out, agentapi.Task{ID: t.task.id, Asset: t.asset, Baits: t.task.baits})
 	}
 	return out
+}
+
+func newTaskID() string {
+	var id [16]byte
+	rand.Read(id[:])
+	return hex.EncodeToString(id[:])
 }
 
 // prepare opens a task's upload session and says where its chunks go. A task that
@@ -432,6 +456,7 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET "+agentapi.WorkPath, s.work)
 	mux.HandleFunc("POST "+agentapi.DonePath, s.done)
+	mux.HandleFunc("GET "+agentapi.ChunkPath, s.chunk)
 	mux.HandleFunc("GET /v1/health", func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "ok\n") })
 	return mux
 }
@@ -465,6 +490,10 @@ func (s *Server) work(w http.ResponseWriter, r *http.Request) {
 		tasks := s.claim(host)
 		ready := []agentapi.Task{}
 		for i := range tasks {
+			if tasks[i].Kind != agentapi.KindSnapshot {
+				ready = append(ready, tasks[i])
+				continue
+			}
 			if err := s.prepare(r.Context(), &tasks[i]); err != nil {
 				s.cfg.Logf("asset %s: a task could not be prepared: %v", tasks[i].Asset.Name, err)
 				continue
@@ -498,13 +527,27 @@ func (s *Server) done(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	t, ok := s.assets[d.Asset]
 	var task *issued
+	ofRecovery := false
 	if ok {
 		task = t.task
+		ofRecovery = t.recovery != nil && t.recovery.task != nil && t.recovery.task.id == d.Task
 	}
 	s.mu.Unlock()
 	switch {
 	case !ok || t.asset.Host != host:
 		http.Error(w, "no such asset on this host", http.StatusForbidden)
+		return
+	case ofRecovery:
+		code, err := s.recoveryDone(r.Context(), t, host, d)
+		if err != nil {
+			http.Error(w, err.Error(), code)
+			return
+		}
+		select {
+		case s.kick <- t.asset.Name:
+		default:
+		}
+		w.WriteHeader(code)
 		return
 	case task == nil || task.id != d.Task || task.host != host:
 		http.Error(w, "no such task, or it was handed out again", http.StatusConflict)
