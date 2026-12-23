@@ -52,6 +52,15 @@ func Format(b []byte) string {
 	return ""
 }
 
+// Program says whether a format is one of a file that runs.
+func Program(format string) bool {
+	switch format {
+	case "elf", "pe", "macho", "script", "ole":
+		return true
+	}
+	return false
+}
+
 // families are the kinds of file a program converts between: a photo into another
 // photo, a recording into another, an archive into another. A file that changes
 // within one was converted; across them, it was not.

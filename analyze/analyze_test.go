@@ -870,3 +870,25 @@ func TestASlowAttackOnPhotosBurns(t *testing.T) {
 	}
 	t.Fatal("two photos an hour for twelve hours never called infected")
 }
+
+// A binary changed past its first chunk is still measured as a program, as is
+// one added; the chunk sampled is the one that changed.
+func TestAProgramIsMeasuredByItsFirstChunk(t *testing.T) {
+	w := warmed(t)
+	bin := append([]byte("\x7fELF\x02\x01\x01"), text(7, 3<<20)...)
+	w.files["bin/tool"] = bin
+	w.files["bin/new"] = append([]byte("#!/bin/sh\n"), text(8, 200)...)
+	w.snap()
+	w.files["bin/tool"] = append(bytes.Clone(bin), text(9, 300<<10)...)
+	w.files["bin/added"] = append([]byte("#!/bin/sh\n"), text(10, 200)...)
+	_, ev := w.snap()
+	first := w.prev.Manifest.Entries[slices.IndexFunc(w.prev.Manifest.Entries, func(e manifest.Entry) bool { return e.Path == "bin/tool" })].Chunks[0]
+	for _, path := range []string{"bin/tool", "bin/added"} {
+		i := slices.IndexFunc(ev.Files, func(m Measured) bool { return m.Path == path })
+		if i < 0 || !ev.Files[i].Program {
+			t.Errorf("%s is not measured as a program: %+v", path, ev.Files)
+		} else if path == "bin/tool" && ev.Files[i].Chunk == first {
+			t.Error("the chunk sampled is the first, which did not change")
+		}
+	}
+}

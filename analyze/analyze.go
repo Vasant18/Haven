@@ -112,6 +112,9 @@ type Measured struct {
 	Format     string `json:"format,omitempty"`
 	OldFormat  string `json:"old_format,omitempty"`
 	FormatLost bool   `json:"format_lost,omitempty"`
+	// Program: the file's first chunk, new or old, starts as a file that runs,
+	// whichever chunk changed.
+	Program bool `json:"program,omitempty"`
 }
 
 // NoteSeen is a ransom note, and where its copies are.
@@ -362,6 +365,9 @@ func (a *analysis) measure(ctx context.Context, c change, pairedOld manifest.Ent
 			m.Format, m.OldFormat = ns.Format, os.Format
 			m.FormatLost = os.Random && os.Format != "" && measure.Family(ns.Format) != measure.Family(os.Format)
 		}
+		if m.Program, err = a.program(ctx, c.new.Chunks, c.old.Chunks); err != nil {
+			return m, err
+		}
 		return m, nil
 	}
 	// Added.
@@ -371,6 +377,7 @@ func (a *analysis) measure(ctx context.Context, c change, pairedOld manifest.Ent
 		return m, err
 	}
 	m.Entropy, m.Random, m.Compressed, m.Zero, m.Format = round(ns.Entropy), ns.Random, ns.Compressed, ns.Zero, ns.Format
+	m.Program = measure.Program(ns.Format)
 	if pairedFrom != "" {
 		m.From, m.OldSize = pairedFrom, pairedOld.Size
 		if len(pairedOld.Chunks) > 0 {
@@ -384,6 +391,23 @@ func (a *analysis) measure(ctx context.Context, c change, pairedOld manifest.Ent
 		}
 	}
 	return m, nil
+}
+
+// program says whether either first chunk starts as a file that runs.
+func (a *analysis) program(ctx context.Context, files ...[]chunk.Hash) (bool, error) {
+	for _, hs := range files {
+		if len(hs) == 0 {
+			continue
+		}
+		s, err := a.s.measure(ctx, hs[0])
+		if err != nil {
+			return false, err
+		}
+		if measure.Program(s.Format) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func set(hs []chunk.Hash) map[chunk.Hash]bool {
