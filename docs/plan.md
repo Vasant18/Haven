@@ -48,6 +48,12 @@ wrong seen. A version is taken only if every chunk of it is vouched for:
   line written to a log the attack encrypted, measures as not random; a file
   written anew over it measures the same, and one chunk's sample cannot tell the
   two apart, so neither is taken.
+- **Nothing destroyed.** A truncation, a file emptied, or another file's contents
+  written over it adds no chunk anyone must vouch for, and destroys what was
+  there. So a file that was there takes a version made only of chunks held before
+  just when it held those contents itself (put back as it was); a file that was not
+  there takes one (a move, a copy). No version less than half the size of the one
+  before it is taken.
 - **Deletions** before the onset stand. One at or after it stands only as half of
   a move: the same contents written elsewhere in the same snapshot, and taken.
   Every other deletion from then on is undone, and the file restored.
@@ -55,8 +61,11 @@ wrong seen. A version is taken only if every chunk of it is vouched for:
 
 Some versions the evidence cannot vouch for and that may well be honest wait for
 review instead: a new file of a known kind that is random as its kind is (a photo
-imported, an archive downloaded), and any program or script, by its name or by its
-signature, whatever it measures as. The plan keeps two trees: the one it restores,
+imported, an archive downloaded), and anything that runs or starts things: by its
+name (scripts, binaries, installers, service and launch files), its place (`.ssh`,
+shell profiles, cron, launch agents, systemd, startup folders, git hooks), its
+executable bit, or the signature any version of it was measured with (ELF, PE,
+Mach-O, `#!`, OLE), whatever it measures as. The plan keeps two trees: the one it restores,
 and the one with the files waiting for review taken too, which is what is restored
 if a person says so. For each file waiting, the newest version that could be
 honest is the one offered, which is often the last one before the attack ruined
@@ -82,8 +91,8 @@ attack had run for thirty hours, honest work going on throughout:
 |---|---|---|---|---|---|
 | office | 0 of 36 | 100 % | 100 % | 47 to 75 % | 60 to 82 % |
 | developer | 0 of 36 | 100 % | 100 % | 87 to 99 % | 73 to 97 % |
-| media | 0 of 36 | 98 to 100 % | 100 % | 2 to 5 % | 95 to 98 % |
-| server | 0 of 36 | 100 % | 100 % | 33 to 62 % | 44 to 62 % |
+| media | 0 of 36 | 98 to 100 % | 100 % | 2 to 4 % | 95 to 98 % |
+| server | 0 of 36 | 100 % | 100 % | 33 to 50 % | 44 to 59 % |
 
 The clean point was two snapshots before the attack began in every run but one
 cell (developer's trickle, one before). Restoring the plain clean point would keep
@@ -101,8 +110,12 @@ out in the evaluation.
   unmeasured change and a canary each handled as above; a change of two chunks,
   only one measured, left out, and one of one chunk taken; mail delivered to an
   encrypted mailbox, and a configuration written over an encrypted one, left out;
-  a move of honest contents kept, and a move of encrypted ones put back; a script
-  and a new photo waiting for review, the photo's newest honest version offered.
+  a move of honest contents kept, and a move of encrypted ones put back; a file
+  truncated, emptied, written over with another's contents, cut to a little plain
+  text, or deleted and written again from another file, each kept at its base, and
+  one put back as it was taken; a script, a binary changed past its first chunk, a
+  key added to `authorized_keys`, a file turned into a script, and a new photo
+  waiting for review, the photo's newest honest version offered.
 - In the control plane: an infected verdict opens an incident, later alarms in it
   add no record, and one left unrecorded by a crash is recorded at the next tick;
   a plan recorded with its trees as evidence keeps the honest files and leaves the

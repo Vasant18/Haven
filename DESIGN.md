@@ -174,7 +174,8 @@ operator sets (default: two snapshots; a length of time can be required as well)
   too, and takes one only if every chunk of it is vouched for: held by the clean
   point, held by a version already taken, or the chunk the analyzer measured,
   measured plain with nothing flagged. A file whose version was left out takes no
-  later version built on it; deletions after the onset are undone unless they are
+  later version built on it; one truncated, emptied or written over with other
+  contents keeps its base; deletions after the onset are undone unless they are
   half of a move. New photos, archives and programs, which the evidence cannot
   vouch for and which may well be honest, wait for a person in a second tree. The
   plan lists what it restores from the base, what it lays over it and from which

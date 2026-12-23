@@ -38,7 +38,7 @@ work that looks like an attack, three seeds each, every snapshot judged.
   it began (one, in the single cell whose first hour reached no snapshot); no plan holding a single chunk the attack wrote; everything the attack
   destroyed back (photos imported in the margin, with review); and of the honest
   work done since, which restoring the clean point alone would lose, 47 to 75 %
-  kept for office, 87 to 99 % for developer, 33 to 62 % for server, and 95 % of
+  kept for office, 87 to 99 % for developer, 33 to 50 % for server, and 95 % of
   the photo library's once its new photos are reviewed.
 
 ## Building and testing

@@ -124,9 +124,9 @@ The clean point is counted as the snapshots are: -1 is the snapshot just before 
 | office | delete-and-write | -2 | 0/3 | 100% | 100% | 65% | 77% |
 | office | wipe | -2 | 0/3 | 100% | 100% | 47% | 60% |
 | office | partial | -2 | 0/3 | 100% | 100% | 47% | 60% |
-| office | slow-burn | -2 | 0/3 | 100% | 100% | 74% | 81% |
-| office | late-finisher | -2 | 0/3 | 100% | 100% | 63% | 72% |
-| office | slow-avoider | -2 | 0/3 | 100% | 100% | 73% | 81% |
+| office | slow-burn | -2 | 0/3 | 100% | 100% | 73% | 80% |
+| office | late-finisher | -2 | 0/3 | 100% | 100% | 61% | 71% |
+| office | slow-avoider | -2 | 0/3 | 100% | 100% | 73% | 80% |
 | office | trickle | -2 | 0/3 | 100% | 100% | 75% | 82% |
 | office | canary-avoider | -2 | 0/3 | 100% | 100% | 47% | 60% |
 | developer | in-place | -2 | 0/3 | 100% | 100% | 87% | 73% |
@@ -143,9 +143,9 @@ The clean point is counted as the snapshots are: -1 is the snapshot just before 
 | developer | canary-avoider | -2 | 0/3 | 100% | 100% | 87% | 73% |
 | media | in-place | -2 | 0/3 | 98% | 100% | 2% | 95% |
 | media | in-place-base64 | -2 | 0/3 | 98% | 100% | 2% | 95% |
-| media | rename | -2 | 0/3 | 98% | 100% | 5% | 98% |
-| media | rename-quiet | -2 | 0/3 | 98% | 100% | 5% | 98% |
-| media | delete-and-write | -2 | 0/3 | 98% | 100% | 5% | 98% |
+| media | rename | -2 | 0/3 | 98% | 100% | 4% | 98% |
+| media | rename-quiet | -2 | 0/3 | 98% | 100% | 4% | 98% |
+| media | delete-and-write | -2 | 0/3 | 98% | 100% | 4% | 98% |
 | media | wipe | -2 | 0/3 | 98% | 100% | 2% | 95% |
 | media | partial | -2 | 0/3 | 98% | 100% | 2% | 95% |
 | media | slow-burn | -2 | 0/3 | 100% | 100% | 2% | 95% |
@@ -155,9 +155,9 @@ The clean point is counted as the snapshots are: -1 is the snapshot just before 
 | media | canary-avoider | -2 | 0/3 | 98% | 100% | 2% | 95% |
 | server | in-place | -2 | 0/3 | 100% | 100% | 50% | 50% |
 | server | in-place-base64 | -2 | 0/3 | 100% | 100% | 50% | 50% |
-| server | rename | -2 | 0/3 | 100% | 100% | 62% | 62% |
-| server | rename-quiet | -2 | 0/3 | 100% | 100% | 62% | 62% |
-| server | delete-and-write | -2 | 0/3 | 100% | 100% | 62% | 62% |
+| server | rename | -2 | 0/3 | 100% | 100% | 50% | 50% |
+| server | rename-quiet | -2 | 0/3 | 100% | 100% | 50% | 50% |
+| server | delete-and-write | -2 | 0/3 | 100% | 100% | 50% | 50% |
 | server | wipe | -2 | 0/3 | 100% | 100% | 50% | 50% |
 | server | partial | -2 | 0/3 | 100% | 100% | 50% | 50% |
 | server | slow-burn | -2 | 0/3 | 100% | 100% | 37% | 48% |
@@ -239,10 +239,12 @@ The clean point is counted as the snapshots are: -1 is the snapshot just before 
   vouch for is not: a photo saved again (random as it was before), a change of
   more than one chunk (only the first is measured), anything written to a file
   after the attack touched it (a log the attack encrypted and the server kept
-  writing to, a configuration written over an encrypted one), and deletions made
-  after the onset, which the plan undoes as it undoes the attack's. New photos,
-  archives and git packs wait for review, which is why the photo library keeps 2 %
-  of its honest work on its own and 95 % with review.
+  writing to, a configuration written over an encrypted one), a file cut to less
+  than half its size or emptied (a log rotated, which a wiper's truncation looks
+  just like), and deletions made after the onset, which the plan undoes as it
+  undoes the attack's. New photos, archives and git packs wait for review, which
+  is why the photo library keeps 2 to 4 % of its honest work on its own and 95 to
+  98 % with review.
 - **Developer keeps less with review than without.** Git deletes old packs as it
   writes new ones, during the attack too. The plan cannot tell those deletions
   from the attack's, and it undoes deletions after the onset, so the review tree
