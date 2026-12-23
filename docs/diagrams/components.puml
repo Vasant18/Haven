@@ -1,47 +1,45 @@
 @startuml components
-title Haven: the pieces and who talks to whom
+title Haven: the pieces, and who talks to whom
+left to right direction
 skinparam componentStyle rectangle
 skinparam shadowing false
 skinparam defaultFontName Helvetica
 skinparam ArrowFontSize 11
+skinparam packageStyle rectangle
+skinparam nodesep 30
+skinparam ranksep 70
 
 actor "Operator" as op
-component "Investigator agent\n(WAYNE, over MCP)" as inv
+actor "Investigator\n(WAYNE agent)" as inv
 
 package "Protected host" {
-  component "haven-agent" as agent {
-    component "Snapshotter" as snap
-    component "Sensor\n(report, canaries)" as sensor
-  }
+  component "haven-agent\nsnapshots, clean room,\ncutover" as agent
   folder "Target directory" as target
 }
 
-package "Haven control plane (haven-server)" {
-  component "Scheduler" as sched
-  component "Analyzer\n(rules, baselines)" as analyzer
-  component "Ledger\n(hash chain)" as ledger
-  component "Recovery\norchestrator" as rec
-  component "API / CLI / web / MCP" as api
+package "Control plane: haven-server" {
+  component "Agent API\nand scheduler" as sched
+  component "Analyzer" as analyzer
+  component "Planner\nand recovery" as planner
+  component "Ledger" as ledger
+  component "API and\nweb page" as api
 }
+component "haven-mcp" as mcp
 
 package "ARK cluster" {
-  database "Chunks\n(three copies)" as chunks
-  database "Catalog\n(Raft, locks)" as catalog
+  database "Chunks and\ncatalog" as ark
 }
 
-sched --> snap : take a snapshot
-snap --> chunks : upload chunks
-snap --> catalog : commit backup\nin haven/<asset>
-sensor --> analyzer : report (a hint)
-analyzer --> chunks : read changed chunks
-analyzer --> catalog : manifests
-analyzer --> ledger : verdict + evidence
-ledger --> catalog : locked set\nhaven/<asset>/ledger
-rec --> ledger : plan, approvals, steps
-rec --> chunks : restore, checked by hash
-rec --> target : clean room,\nthen cutover
-api --> rec
-api --> ledger
-op --> api : approves
-inv --> api : read-only tools
+agent --> target : walks it;\ncuts over into it
+agent --> ark : PUT chunks,\nput-only token
+agent --> sched : tasks, beats,\nmanifests, chunks to restore
+sched --> ark : commits backups,\nreads chunks
+analyzer --> ark : samples changed chunks
+analyzer --> ledger
+planner --> ledger
+ledger --> ark : locked sets
+op --> api : operator's token
+inv --> mcp : MCP over stdio
+mcp --> api : reader's token
+api --> planner
 @enduml

@@ -1,5 +1,5 @@
 @startuml snapshot-flow
-title A snapshot becomes a record, then a verdict
+title A snapshot: taken by the agent, committed and judged by the control plane
 skinparam shadowing false
 skinparam defaultFontName Helvetica
 participant "haven-agent" as A
@@ -8,30 +8,28 @@ participant "ARK" as K
 participant "Analyzer" as N
 participant "Ledger" as L
 
-A -> C : GET work (long poll, the agent's token)
-C --> A : task: the asset, canaries to plant
+A -> C : GET work (long poll, the host's token)
+C -> K : begin an upload session
+C --> A : task: the asset, canaries to plant,\nthe nodes and a put-only token
 activate A
-A -> A : plant canaries, walk, stat cache
-A -> K : upload chunks, commit backup (manifest)
-A -> C : done: snapshot id + report (a hint)
+A -> A : plant canaries; walk with the stat cache
+A -> K : PUT the new chunks (put-only)
+A -> C : beat, every 20 s
+A -> C : done: the manifest, a report (a hint)
 deactivate A
-C -> K : is it in the asset's set? (the catalog decides)
-C -> L : snapshot, report (+ the whole report as evidence)
-C -> K : read the manifest: where are the canaries?
-C -> L : canaries
-C -> N : analyze the new snapshot
-N -> K : read manifest n and n-1
-N -> N : diff: added, modified, deleted, renamed
-N -> K : read a sample of the changed chunks
-N -> N : measure: random? always random before?\nrules + baseline -> score, evidence
-alt a canary changed or score >= line
-  N -> L : verdict = infected + evidence
-  N -> L : open incident
-else score is suspect
-  N -> L : verdict = suspect + evidence
-  N -> K : lock the snapshot (isolate)
-else
-  N -> L : verdict = clean (teaches the baseline)
+C -> K : are all its chunks held?
+C -> K : commit the backup, in the session
+C -> L : snapshot (from the catalog), report
+C -> L : canaries, as the manifest shows them
+C -> N : judge it against the snapshot before
+N -> K : read both manifests; sample the changed chunks
+N -> N : random? compressed? format lost? notes?\nrules against the asset's own baseline
+alt clean
+  N -> L : verdict clean, measurements as evidence
+else suspect or infected
+  N -> L : verdict, measurements as evidence
+  C -> K : lock it and the 48 snapshots before it
+  C -> L : isolation
+  C -> L : incident: onset, clean point
 end
-note over N : the report is compared with what was measured;\na disagreement is itself evidence
 @enduml

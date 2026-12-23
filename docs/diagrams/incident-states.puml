@@ -1,30 +1,29 @@
 @startuml incident-states
-title A snapshot's verdict, and an incident's life
+title A snapshot's verdict, and a recovery's steps
 skinparam shadowing false
 skinparam defaultFontName Helvetica
 
-state "Snapshot verdict" as V {
-  [*] --> Pending : committed
-  Pending --> Clean : score below the line,\nno canary
-  Pending --> Suspect : score worth a look
-  Pending --> Infected : score above the line,\nor a canary
-  Suspect --> Infected : more evidence
-  Suspect --> Clean : a person clears it,\nwith a reason (a record)
-  Infected --> [*]
+state "Snapshot" as V {
+  [*] --> Recorded : committed, from the catalog
+  Recorded --> Clean : below the suspect line
+  Recorded --> Suspect : past the suspect line
+  Recorded --> Infected : past the infected line,\nor a canary touched
+  Suspect --> Isolated : locked with the 48 before it
+  Infected --> Isolated
   Clean --> [*]
+  Isolated --> [*]
 }
 
-state "Incident" as I {
-  [*] --> Open : first non-clean verdict
-  Open --> Analysed : onset and clean point named
-  Analysed --> Planned : plan made (base + overlays)
-  Planned --> Approved : a person approves
-  Planned --> Planned : plan changed, approval void
-  Approved --> Recovering : clean room built
-  Recovering --> Verified : hashes + analyzer pass
-  Verified --> CutOver : swapped in, old tree kept
-  CutOver --> Closed : report written
-  Recovering --> Planned : verification failed
-  Closed --> [*]
+state "Recovery" as R {
+  [*] --> Planned : a plan recorded
+  Planned --> Planned : planned again\n(a snapshot since)
+  Planned --> Refused : a person refuses
+  Planned --> Approved : enough people approve\nwith the plan's code
+  Approved --> Verified : read back as the tree,\nscanner passed, judged clean
+  Approved --> Failed : any of those not
+  Verified --> CutOver : two renames,\nold tree kept
+  CutOver --> [*] : incident closed
+  Failed --> [*] : target as it was
+  Refused --> [*]
 }
 @enduml

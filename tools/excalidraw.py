@@ -150,32 +150,38 @@ def architecture():
     s.frame("cp", 560, 130, 440, 880, "HAVEN CONTROL PLANE", TAGS["cp"])
     s.frame("arkf", 1190, 130, 410, 700, "ARK", TAGS["ark"])
     # host boxes (w=290)
-    s.box("snap", 70, 190, 290, 120, "Snapshotter", ["Walks the directory, chunks it,", "uploads to ARK and commits the", "backup in haven/<asset>"], TAGS["host"])
-    s.box("sensor", 70, 350, 290, 120, "Sensor", ["Sums up what changed while it", "uploads: entropy, renames,", "canaries. A hint, not a witness"], TAGS["host"])
-    s.box("target", 70, 670, 290, 120, "Target directory", ["Where a recovery lands:", "a clean room first, then an", "atomic cutover"], TAGS["host"])
+    s.box("snap", 70, 190, 290, 120, "Snapshotter", ["Walks the directory, plants", "canaries, PUTs new chunks", "with a put-only token"], TAGS["host"])
+    s.box("room", 70, 430, 290, 120, "Clean room", ["Writes the approved tree,", "reads it back and hashes it,", "runs the host's scanner"], TAGS["host"])
+    s.box("target", 70, 670, 290, 120, "Target directory", ["Cut over by two renames:", "the clean room in, the old", "tree kept beside it"], TAGS["host"])
     # control plane boxes (w=380)
-    s.box("sched", 590, 190, 380, 120, "Scheduler", ["A schedule for each asset;", "starts analysis the moment", "a snapshot is committed"], TAGS["cp"])
-    s.box("analyzer", 590, 350, 380, 120, "Analyzer", ["The authority: reads ARK, not the host,", "diffs the manifests, measures the", "changed chunks, applies rules"], TAGS["cp"])
-    s.box("ledger", 590, 510, 380, 120, "Ledger", ["Hash chain of every verdict, incident", "and approval, kept in ARK in a", "locked set"], TAGS["cp"])
-    s.box("rec", 590, 670, 380, 120, "Recovery orchestrator", ["Clean point, hybrid plan, approval,", "clean room, verification,", "cutover"], TAGS["cp"])
-    s.box("api", 590, 850, 380, 120, "Interfaces", ["API, CLI, web page", "and a read-only MCP server", "for the investigator"], TAGS["cp"])
+    s.box("sched", 590, 190, 380, 120, "Agent API and scheduler", ["Hands out tasks, commits each", "snapshot to ARK itself, serves", "a recovery only its own chunks"], TAGS["cp"])
+    s.box("analyzer", 590, 350, 380, 120, "Analyzer", ["Reads ARK, never the host: diffs", "the manifests, samples changed", "chunks, ten rules, its own baseline"], TAGS["cp"])
+    s.box("ledger", 590, 510, 380, 120, "Ledger", ["Every snapshot, verdict, plan,", "approval and step, signed,", "chained, in a locked ARK set"], TAGS["cp"])
+    s.box("rec", 590, 670, 380, 120, "Planner and recovery", ["Clean point, the plan that keeps", "honest work, approval, the", "verdict on the tree, cutover"], TAGS["cp"])
+    s.box("api", 590, 850, 380, 120, "API, web page, haven-mcp", ["For people: operators decide,", "readers read and give an", "account; hosts cannot do either"], TAGS["cp"])
     # ARK box
-    s.box("ark", 1220, 190, 350, 600, "ARK", ["Every chunk on three nodes,", "repaired, checked on every read", "", "Catalog kept by Raft", "Compliance locks that only grow", "", "Collection of unused chunks"], TAGS["ark"])
+    s.box("ark", 1220, 190, 350, 600, "ARK", ["Every chunk on three nodes,", "repaired, checked on every read", "", "Catalog kept by Raft", "Compliance locks that only grow", "", "Put-only tokens for agents", "", "Collection of unused chunks"], TAGS["ark"])
     # outside
-    s.box("op", 520, 1060, 230, 120, "Operator", ["Approves a recovery", "on a credential the", "host never holds"], TAGS["out"])
-    s.box("inv", 800, 1060, 230, 120, "Investigator", ["Explains, cannot decide:", "an agent over MCP,", "read-only tools"], TAGS["out"])
-    # arrows
-    s.arrow([(590, 250), (360, 250)], "take a snapshot", (400, 222))
-    s.arrow([(215, 190), (215, 70), (1395, 70), (1395, 190)], "upload chunks, commit the backup", (700, 44))
-    s.arrow([(360, 410), (590, 410)], "report (a hint)", (400, 382))
-    s.arrow([(970, 410), (1220, 410)], "read changed chunks", (990, 382))
+    s.box("op", 520, 1060, 230, 120, "Operator", ["Plans and approves,", "with the plan's code", "and their own token"], TAGS["out"])
+    s.box("inv", 800, 1060, 230, 120, "Investigator", ["A WAYNE agent: reads,", "gives an account,", "decides nothing"], TAGS["out"])
+    # arrows: host and control plane
+    s.arrow([(590, 230), (360, 230)], "a task, a put-only token", (400, 202))
+    s.arrow([(360, 280), (590, 280)], "manifest, report, beats", (400, 252))
+    s.arrow([(360, 470), (475, 470), (475, 300), (590, 300)], "the tree's chunks", (400, 478))
+    s.arrow([(590, 720), (535, 720), (535, 520), (360, 520)], "write it, cut over", (400, 528))
+    s.arrow([(215, 550), (215, 670)], "two renames", (225, 600))
+    s.arrow([(215, 190), (215, 70), (1395, 70), (1395, 190)], "PUT new chunks, and nothing else", (700, 44))
+    # control plane and ARK
+    s.arrow([(970, 250), (1220, 250)], "commit, read chunks", (1012, 222))
+    s.arrow([(970, 410), (1220, 410)], "sample changed chunks", (1012, 382))
+    s.arrow([(970, 570), (1220, 570)], "locked sets", (1012, 542), both=True)
+    s.arrow([(970, 730), (1220, 730)], "lock what is isolated", (1012, 702))
+    # within the control plane
     s.arrow([(780, 470), (780, 510)], None, None)
-    s.arrow([(970, 570), (1220, 570)], "locked set, manifests", (990, 542), both=True)
-    s.arrow([(780, 630), (780, 670)], None, None)
-    s.arrow([(970, 730), (1220, 730)], "restore, checked by hash", (990, 702))
-    s.arrow([(590, 730), (360, 730)], "clean room, then cutover", (390, 702))
-    s.arrow([(780, 790), (780, 850)], None, None, both=True)
-    s.arrow([(630, 1060), (630, 970)], "approves", (640, 1008))
+    s.arrow([(780, 670), (780, 630)], None, None)
+    s.arrow([(780, 850), (780, 790)], None, None, both=True)
+    # people
+    s.arrow([(630, 1060), (630, 970)], "decides", (640, 1008))
     s.arrow([(920, 1060), (920, 970)], "reads", (930, 1008))
     return s
 
@@ -183,7 +189,7 @@ def architecture():
 def timeline():
     s = Scene("haven-recovery-timeline", 1640, 680)
     s.frame("tl", 40, 130, 1560, 480, "ONE INCIDENT, SNAPSHOT BY SNAPSHOT", TAGS["cp"])
-    names = ["Mon 02:00", "Tue 02:00", "Wed 02:00", "Thu 02:00", "Fri 02:00", "Sat 02:00", "Sun 02:00", "Mon 02:00"]
+    names = ["01:00", "02:00", "03:00", "04:00", "05:00", "06:00", "07:00", "08:00"]
     kinds = ["ok", "ok", "ok", "ok", "ok", "bad", "bad", "bad"]
     notes = [["clean"], ["clean"], ["clean"], ["clean point", "(a margin early)"], ["clean"], ["onset: canary", "and random files"], ["infected"], ["infected"]]
     x0, step = 80, 190
@@ -192,12 +198,12 @@ def timeline():
         lines = note
         s.box(f"s{i}", x0 + i * step, 440, 170, 120, f"S{i + 1}", [n] + lines[:2], col)
     # clean point emphasised by a label under it
-    s.box("rec", 80, 190, 1480, 100, "The recovered tree", ["The clean point is the base; every later file that was not flagged is laid over it from the newest snapshot it was clean in"], TAGS["host"])
-    # arrows from snapshots up to the recovered tree: base from S4, overlays from S5 only (the last clean one) and
-    # honest files edited in infected snapshots are taken from the snapshot they were last clean in.
+    s.box("rec", 80, 190, 1480, 100, "The recovered tree", ["The clean point is the base; every later version whose chunks the evidence vouches for is laid over it, and the attack's are left out"], TAGS["host"])
+    # The base is the clean point; honest versions after it, the margin's too, are laid over it.
     s.arrow([(x0 + 3 * step + 85, 440), (x0 + 3 * step + 85, 290)], "base", (x0 + 3 * step + 95, 355))
     s.arrow([(x0 + 4 * step + 85, 440), (x0 + 4 * step + 85, 290)], "overlay", (x0 + 4 * step + 95, 355))
-    s.arrow([(x0 + 5 * step + 85, 440), (x0 + 5 * step + 85, 290)], "left out", (x0 + 5 * step + 95, 355), color=TAGS["bad"])
+    s.arrow([(x0 + 5 * step + 85, 440), (x0 + 5 * step + 85, 290)], "the attack's left out", (x0 + 5 * step + 95, 355), color=TAGS["bad"])
+    s.arrow([(x0 + 6 * step + 85, 440), (x0 + 6 * step + 85, 290)], "honest work kept", (x0 + 6 * step + 95, 355))
     return s
 
 

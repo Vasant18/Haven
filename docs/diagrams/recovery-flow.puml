@@ -1,33 +1,38 @@
 @startuml recovery-flow
-title Recovery: plan, approve, clean room, verify, cut over
+title A recovery: plan, approve, clean room, verify, cut over
 skinparam shadowing false
 skinparam defaultFontName Helvetica
 actor Operator as O
-participant "API / web" as W
-participant "Recovery orchestrator" as R
+participant "API, web, haven" as W
+participant "Control plane" as C
 participant "Ledger" as L
 participant "ARK" as K
-participant "Analyzer" as N
-participant "Target host" as T
+participant "haven-agent" as A
+participant "Target" as T
 
-O -> W : open the incident
-W -> R : clean point + plan?
-R -> K : read manifests (clean point and later)
-R -> R : base = clean point;\noverlay each later file not flagged;\nlist what is left out, and the cost
-R -> L : plan (record)
-R --> W : plan, dry run, code
-O -> W : approve (with the code)
-W -> L : approval (record)
-R -> K : restore into a clean room beside the target
-K --> T : chunks, each checked by hash
-R -> N : run the clean room as if it were a snapshot
-N --> R : clean? canaries intact?
-alt verified
-  R -> T : cut over (atomic rename); keep the old tree
-  R -> L : cutover (record)
-else not clean
-  R -> L : verification failed (record)
-  R --> W : back to the plan
+O -> W : plan docs
+W -> C : plan
+C -> K : read the snapshots from the clean point on
+C -> C : take every later version whose chunks\nthe evidence vouches for; the rest stay\nat the clean point or wait for review
+C -> L : plan, its trees as evidence
+C --> W : the plan, file by file, and its code
+O -> W : approve, with the code
+W -> C : decide (operator's token)
+C -> L : approval; when enough: recovery approved
+C --> A : task: write the clean room
+A -> C : GET the tree's chunks
+C -> K : read them (none outside the tree)
+A -> A : write the clean room beside the target;\nread it back, hash it; run the host's scanner
+A -> C : done: what it read back
+C -> C : the analyzer judges the tree\nagainst the clean point
+alt clean, and read back as the tree
+  C -> L : recovery verified
+  C --> A : task: cut over
+  A -> T : target to the old tree's name,\nclean room to the target's
+  A -> C : done
+  C -> L : recovery cut over, incident closed
+  C --> A : a snapshot, at once
+else not
+  C -> L : recovery failed, and why;\nthe target is left as it was
 end
-R -> L : report skeleton
 @enduml

@@ -13,37 +13,39 @@
 <rect x="80" y="190" width="1480" height="100" rx="14" fill="#262626" stroke="#e8a23d" stroke-width="2"/>
 <text x="56" y="154.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#4aa3df">ONE INCIDENT, SNAPSHOT BY SNAPSHOT</text>
 <text x="96" y="472.0" font-family="Helvetica, Arial, sans-serif" font-size="20" fill="#f2f2f2">S1</text>
-<text x="96" y="500.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">Mon 02:00</text>
+<text x="96" y="500.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">01:00</text>
 <text x="96" y="521.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">clean</text>
 <text x="286" y="472.0" font-family="Helvetica, Arial, sans-serif" font-size="20" fill="#f2f2f2">S2</text>
-<text x="286" y="500.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">Tue 02:00</text>
+<text x="286" y="500.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">02:00</text>
 <text x="286" y="521.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">clean</text>
 <text x="476" y="472.0" font-family="Helvetica, Arial, sans-serif" font-size="20" fill="#f2f2f2">S3</text>
-<text x="476" y="500.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">Wed 02:00</text>
+<text x="476" y="500.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">03:00</text>
 <text x="476" y="521.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">clean</text>
 <text x="666" y="472.0" font-family="Helvetica, Arial, sans-serif" font-size="20" fill="#f2f2f2">S4</text>
-<text x="666" y="500.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">Thu 02:00</text>
+<text x="666" y="500.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">04:00</text>
 <text x="666" y="521.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">clean point</text>
 <text x="666" y="542.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">(a margin early)</text>
 <text x="856" y="472.0" font-family="Helvetica, Arial, sans-serif" font-size="20" fill="#f2f2f2">S5</text>
-<text x="856" y="500.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">Fri 02:00</text>
+<text x="856" y="500.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">05:00</text>
 <text x="856" y="521.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">clean</text>
 <text x="1046" y="472.0" font-family="Helvetica, Arial, sans-serif" font-size="20" fill="#f2f2f2">S6</text>
-<text x="1046" y="500.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">Sat 02:00</text>
+<text x="1046" y="500.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">06:00</text>
 <text x="1046" y="521.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">onset: canary</text>
 <text x="1046" y="542.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">and random files</text>
 <text x="1236" y="472.0" font-family="Helvetica, Arial, sans-serif" font-size="20" fill="#f2f2f2">S7</text>
-<text x="1236" y="500.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">Sun 02:00</text>
+<text x="1236" y="500.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">07:00</text>
 <text x="1236" y="521.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">infected</text>
 <text x="1426" y="472.0" font-family="Helvetica, Arial, sans-serif" font-size="20" fill="#f2f2f2">S8</text>
-<text x="1426" y="500.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">Mon 02:00</text>
+<text x="1426" y="500.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">08:00</text>
 <text x="1426" y="521.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">infected</text>
 <text x="96" y="222.0" font-family="Helvetica, Arial, sans-serif" font-size="20" fill="#f2f2f2">The recovered tree</text>
-<text x="96" y="250.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">The clean point is the base; every later file that was not flagged is laid over it from the newest snapshot it was clean in</text>
+<text x="96" y="250.0" font-family="Helvetica, Arial, sans-serif" font-size="14" fill="#9aa0a6">The clean point is the base; every later version whose chunks the evidence vouches for is laid over it, and the attack's are left out</text>
 <path d="M735.0,440.0 L735.0,290.0" fill="none" stroke="#c9ccd1" stroke-width="2" stroke-linejoin="round" marker-end="url(#a)"/>
 <text x="745" y="368.0" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#9aa0a6">base</text>
 <path d="M925.0,440.0 L925.0,290.0" fill="none" stroke="#c9ccd1" stroke-width="2" stroke-linejoin="round" marker-end="url(#a)"/>
 <text x="935" y="368.0" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#9aa0a6">overlay</text>
 <path d="M1115.0,440.0 L1115.0,290.0" fill="none" stroke="#e06c6c" stroke-width="2" stroke-linejoin="round" marker-end="url(#a)"/>
-<text x="1125" y="368.0" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#9aa0a6">left out</text>
+<text x="1125" y="368.0" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#9aa0a6">the attack's left out</text>
+<path d="M1305.0,440.0 L1305.0,290.0" fill="none" stroke="#c9ccd1" stroke-width="2" stroke-linejoin="round" marker-end="url(#a)"/>
+<text x="1315" y="368.0" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#9aa0a6">honest work kept</text>
 </svg>

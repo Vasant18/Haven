@@ -1,82 +1,68 @@
 @startuml ledger-model
-title The ledger and what it points to
+title The ledger: one asset's records, and what they point to
 skinparam shadowing false
 skinparam defaultFontName Helvetica
 hide empty members
+hide circle
 
-class Asset {
-  name
-  host, path
-  policy (every, locks, keep, margin)
-}
-class Snapshot {
-  backup id (ARK manifest hash)
-  at, files, bytes (from the catalog)
-}
-class Report {
-  added, modified, deleted, renamed
-  entropy per changed file
-  from the agent (a hint)
-}
-class Canary {
-  paths, hashes
-  found in the manifest
-}
-class Verdict {
-  clean | suspect | infected
-  score
-  rules version
+class "Record (one line)" as R {
+  seq
+  prev: hash of the line before
+  at, asset, kind
+  body
+  sig: Ed25519, the control plane's
 }
 class Evidence {
-  rule
-  files
-  measurement
+  measurements, the report,
+  the plan and its trees
 }
-class Incident {
-  onset snapshot
-  clean point
-  margin
-}
-class Plan {
-  base snapshot
-  overlays (file -> snapshot)
-  left out (file -> why)
-  cost (files, bytes)
-}
-class Approval {
-  who
-  code
-  at
-}
-class Recovery {
-  clean room
-  verification
-  cutover
-}
-class "Ledger record" as R {
-  seq
-  prev (hash of the line before)
-  kind
-  body
-}
+R "1" o-right- "*" Evidence : by hash
 
-Asset "1" -- "*" Snapshot
-Snapshot "1" -- "*" Report
-Asset "1" -- "0..1" Canary
-Snapshot "1" -- "*" Verdict
-Verdict "1" -- "*" Evidence
-Incident "1" -- "*" Snapshot : involves
-Incident "1" -- "*" Plan
-Plan "1" -- "*" Approval
-Plan "1" -- "0..1" Recovery
-note bottom of R
-  Every box on the left is
-  written as a ledger record.
-  A record is first an ARK backup
-  of its own in the tail (locked
-  a day), then part of a segment
-  (locked long). Manifests hold
-  the lines; each line holds the
-  hash of the one before.
+package "What a record's body is" as Bodies {
+  class Snapshot {
+    backup id, files, bytes
+  }
+  class Verdict {
+    clean, suspect or infected
+    score, findings
+  }
+  class Isolation {
+    snapshots locked, until
+  }
+  class Incident {
+    onset, clean point
+    open or closed
+  }
+  class Plan {
+    base, trees, cost
+  }
+  class Approval {
+    operator, tree, yes or no
+  }
+  class Recovery {
+    id, step, room, old tree
+  }
+  class "Asset, Report, Canary, Note" as Other {
+    the asset as registered,
+    the agent's counts, a hint,
+    canaries planted, failures,
+    investigators' accounts
+  }
+}
+R -down-> Bodies : body is one of
+Verdict --> Snapshot
+Isolation --> Snapshot
+Incident --> Snapshot : onset,\nclean point
+Plan --> Snapshot : base
+Approval --> Plan
+Recovery --> Plan
+
+note right of R
+  A line in a locked ARK set: first in
+  the tail (locked a day), then in a
+  segment (locked for years). A fork,
+  a gap, or a line the control plane
+  did not sign is refused when the
+  ledger is opened.
 end note
 @enduml
