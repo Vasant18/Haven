@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"unicode"
 
 	"github.com/Vasant18/haven/api"
 )
@@ -140,4 +141,44 @@ func TestTheInvestigatorReadsAndGivesAnAccount(t *testing.T) {
 	if e := s.call("tools/call", map[string]any{"name": "approve_plan"})["error"]; e == nil {
 		t.Error("a tool that is not")
 	}
+}
+
+// Whatever lines come in, every line that goes out is a JSON-RPC answer, with
+// nothing in it a terminal would act on.
+func FuzzServe(f *testing.F) {
+	f.Add(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}`)
+	f.Add(`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"sample_file","arguments":{"asset":"a","snapshot":"x","path":"y"}}}`)
+	f.Add(`{"id":"z","method":"tools/call","params":{"name":"give_account","arguments":{"text":3,"snapshots":[1,{}]}}}`)
+	f.Add("not json\n{}\n")
+	answer, _ := json.Marshal(map[string]any{"text": "\x1b[2J" + strings.Repeat("x", 100), "n": []any{1, 2, map[string]any{"k\x07": "\xe2\x80\xae"}}})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write(answer) }))
+	defer srv.Close()
+	f.Fuzz(func(t *testing.T, in string) {
+		var out strings.Builder
+		Serve(context.Background(), strings.NewReader(in), &out, API{Server: srv.URL, Token: "t"})
+		for _, line := range strings.Split(strings.TrimSpace(out.String()), "\n") {
+			if line == "" {
+				continue
+			}
+			var r struct {
+				JSONRPC string          `json:"jsonrpc"`
+				Result  json.RawMessage `json:"result"`
+				Error   json.RawMessage `json:"error"`
+			}
+			if err := json.Unmarshal([]byte(line), &r); err != nil || r.JSONRPC != "2.0" || (r.Result == nil) == (r.Error == nil) {
+				t.Fatalf("%q -> %q", in, line)
+			}
+			var text struct {
+				Content []struct{ Text string } `json:"content"`
+			}
+			json.Unmarshal(r.Result, &text)
+			for _, c := range text.Content {
+				for _, r := range c.Text {
+					if r != '\n' && (unicode.IsControl(r) || unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp)) {
+						t.Fatalf("%q -> %q holds %U", in, c.Text, r)
+					}
+				}
+			}
+		}
+	})
 }

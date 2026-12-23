@@ -28,7 +28,7 @@ func (s store) Get(ctx context.Context, h chunk.Hash) ([]byte, error) {
 }
 
 // tree stores files and dirs as a manifest, and returns its hash.
-func tree(t *testing.T, s store, files map[string]string, modes map[string]uint32) chunk.Hash {
+func tree(t testing.TB, s store, files map[string]string, modes map[string]uint32) chunk.Hash {
 	t.Helper()
 	var entries []manifest.Entry
 	for p, c := range files {
@@ -216,4 +216,26 @@ func TestACleanRoomCutShortIsWrittenAgain(t *testing.T) {
 	if r, err := CleanRoom(ctx, s, id, room); err != nil || r.Tree != id {
 		t.Fatalf("%+v %v", r, err)
 	}
+}
+
+// Whatever the target and the id, a recovery's directories are hidden siblings of
+// the target, never the target or anywhere else.
+func FuzzPathsFor(f *testing.F) {
+	for _, s := range [][2]string{{"/home/v/docs", "ab12"}, {"/home/v/docs/", "00"}, {"/a/../b", "ff"}, {"/", "ab"}, {"docs", "ab"}} {
+		f.Add(s[0], s[1])
+	}
+	f.Fuzz(func(t *testing.T, target, id string) {
+		p, err := PathsFor(target, id)
+		if err != nil {
+			return
+		}
+		for _, d := range []string{p.Room, p.Old} {
+			if filepath.Dir(d) != filepath.Dir(p.Target) || d == p.Target || !strings.HasPrefix(filepath.Base(d), ".") || strings.Contains(filepath.Base(d), "/") {
+				t.Fatalf("%q %q: %+v", target, id, p)
+			}
+		}
+		if p.Room == p.Old {
+			t.Fatalf("%+v", p)
+		}
+	})
 }

@@ -54,3 +54,35 @@ func TestFileNamesAreCode(t *testing.T) {
 		t.Error(out)
 	}
 }
+
+// Whatever a string holds, written as text it makes no markup, and as code it
+// stays one span.
+func FuzzText(f *testing.F) {
+	for _, s := range []string{"![x](http://e.com)", "`a`", "# head", "<img src=x>", "a\\]b", "x](y"} {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, s string) {
+		out := text(s)
+		if strings.ContainsAny(out, "<>") {
+			t.Fatalf("%q -> %q", s, out)
+		}
+		for i, r := range out {
+			if strings.ContainsRune("`*_[]()!#|~{}", r) && (i == 0 || out[i-1] != '\\' || escaped(out[:i-1])) {
+				t.Fatalf("%q -> %q: %q at %d is not escaped", s, out, r, i)
+			}
+		}
+		if c := code(s); strings.Count(c, "`") != 2 {
+			t.Fatalf("%q -> %q", s, c)
+		}
+	})
+}
+
+// escaped says whether s ends in an escaped backslash, so the next character is
+// not escaped by it.
+func escaped(s string) bool {
+	n := 0
+	for i := len(s) - 1; i >= 0 && s[i] == '\\'; i-- {
+		n++
+	}
+	return n%2 == 1
+}

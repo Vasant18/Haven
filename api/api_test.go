@@ -1,6 +1,10 @@
 package api
 
-import "testing"
+import (
+	"testing"
+	"unicode"
+	"unicode/utf8"
+)
 
 // A file name that would move a terminal's cursor, colour what follows, or turn
 // what is shown around prints as plain characters.
@@ -20,4 +24,21 @@ func TestPrintableLeavesNothingToActOn(t *testing.T) {
 			t.Errorf("%q: %q, want %q", in, got, want)
 		}
 	}
+}
+
+func FuzzPrintable(f *testing.F) {
+	for _, s := range []string{"report.txt", "a\x1b[2Jb", "a\xc2\x9b31mb", "invoice\xe2\x80\xaetxt.exe", "bad\xffutf8"} {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, s string) {
+		out := Printable(s)
+		if !utf8.ValidString(out) {
+			t.Fatalf("%q is not UTF-8", out)
+		}
+		for _, r := range out {
+			if unicode.IsControl(r) || unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp) {
+				t.Fatalf("%q holds %U", out, r)
+			}
+		}
+	})
 }
