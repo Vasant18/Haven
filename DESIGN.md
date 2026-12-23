@@ -298,7 +298,7 @@ client's business: Haven serves tools and does not depend on WAYNE.
 | The investigator and the report | A read-only MCP server; an account held to the ledger; a report with its skeleton and story told apart |
 | Hardening and numbers | Fuzzed parsers, kill tests, benchmarks, the credential tests, the README's numbers |
 
-## Decisions made while planning
+## Design choices
 
 - **On top of ARK, not beside it.** Storage, copies, locks and repair are ARK's. Haven is
   the judgement above them. If Haven needs something ARK lacks (scoped tokens, a
@@ -316,5 +316,5 @@ client's business: Haven serves tools and does not depend on WAYNE.
 - **No model in the decision path.** The investigator explains; it does not decide.
 - **Plain web page.** A static page and a few endpoints instead of a front-end
   toolchain: fewer moving parts, nothing to build, the same stdlib-only rule.
-- **Name and layout.** Haven; repository `haven`, module `github.com/Vasant18/haven`,
-  `~/MySpace/haven`; commands `haven`, `haven-server`, `haven-agent`, `haven-sim`.
+- **Name and layout.** Haven; module `github.com/Vasant18/haven`; commands `haven`,
+  `haven-server`, `haven-agent`, `haven-mcp` and `haven-sim`.

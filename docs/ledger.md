@@ -70,7 +70,7 @@ order: every asset after the ones it depends on, ties broken by name.
 One ledger per asset. A record is one line of JSON:
 
 ```json
-{"seq":3,"prev":"5c1e…","at":"2026-12-22T10:00:00.000001Z","asset":"docs","kind":"verdict",
+{"seq":3,"prev":"5c1e…","at":"…","asset":"docs","kind":"verdict",
  "body":{"snapshot":"…","score":0.82,"verdict":"infected"},
  "evidence":[{"name":"sample.bin","hash":"9f2a…","size":5000}]}
 ```
