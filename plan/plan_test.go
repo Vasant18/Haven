@@ -544,3 +544,25 @@ func TestAnEmptyFileIsNoVersionTaken(t *testing.T) {
 		t.Errorf("%+v", p.Items)
 	}
 }
+
+// A note is a note wherever its chunk is: within a file of several chunks too.
+func TestANoteWithinAFileIsLeftOut(t *testing.T) {
+	two := manifest.Entry{Path: "log", Kind: manifest.File, Mode: 0o644, Size: 10, Chunks: []chunk.Hash{h("l0"), h("l1")}}
+	s0, s1, s2 := snap(0, entry.Clean, two), snap(1, entry.Clean, two), snap(2, entry.Clean, two)
+	with := two
+	with.Chunks = []chunk.Hash{h("pay"), h("l0"), h("l1")}
+	s3 := snap(3, entry.Infected, with, e("README.txt", "pay"))
+	measured(&s3, analyze.Measured{Path: "log", Kind: "modified", Chunk: h("pay")}, analyze.Measured{Path: "README.txt", Kind: "added"})
+	s3.Evidence.Notes = []analyze.NoteSeen{{Chunk: h("pay"), Paths: []string{"README.txt"}, Copies: 1, Alone: true}}
+	snaps := []Snapshot{s0, s1, s2, s3}
+	inc, _ := Find(snaps, Options{Margin: asset.Margin{Snapshots: 2}})
+	p, err := Hybrid(snaps, inc, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, en := range p.Tree.Entries {
+		if en.Path == "README.txt" || en.Path == "log" && en.Chunks[0] == h("pay") {
+			t.Errorf("%s: %+v", en.Path, p.Items)
+		}
+	}
+}

@@ -425,16 +425,16 @@ func Hybrid(snaps []Snapshot, inc Incident, canaries []canary.Planted) (Plan, er
 	return p, nil
 }
 
-// index is each snapshot's measurements by path, and its notes by chunk.
+// index is each snapshot's measurements by path, and every note's chunk.
 type index struct {
 	measured []map[string]analyze.Measured
-	notes    []map[chunk.Hash]bool
+	anyNote  map[chunk.Hash]bool // a note in any snapshot
 }
 
 func indexOf(snaps []Snapshot) index {
-	ix := index{measured: make([]map[string]analyze.Measured, len(snaps)), notes: make([]map[chunk.Hash]bool, len(snaps))}
+	ix := index{measured: make([]map[string]analyze.Measured, len(snaps)), anyNote: map[chunk.Hash]bool{}}
 	for i, s := range snaps {
-		ix.measured[i], ix.notes[i] = map[string]analyze.Measured{}, map[chunk.Hash]bool{}
+		ix.measured[i] = map[string]analyze.Measured{}
 		if s.Evidence == nil {
 			continue
 		}
@@ -442,7 +442,7 @@ func indexOf(snaps []Snapshot) index {
 			ix.measured[i][m.Path] = m
 		}
 		for _, n := range s.Evidence.Notes {
-			ix.notes[i][n.Chunk] = true
+			ix.anyNote[n.Chunk] = true
 		}
 	}
 	return ix
@@ -522,7 +522,7 @@ func (j *judge) program(path string, v version) bool {
 // program.
 func (j *judge) reviewable(v version) bool {
 	m, ok := j.ix.measured[v.at][v.path]
-	if !ok || flagged(m) != "" || m.Zero || len(v.entry.Chunks) == 1 && j.ix.notes[v.at][v.entry.Chunks[0]] {
+	if !ok || flagged(m) != "" || m.Zero || j.note(v.entry.Chunks) {
 		return false
 	}
 	if j.program(v.path, v) {
@@ -549,6 +549,12 @@ type judge struct {
 	moved map[int]map[string]bool
 	// programs: files that were programs in the base or in any version after it.
 	programs map[string]bool
+}
+
+// note says whether contents hold a chunk any snapshot's evidence found to be a
+// ransom note: as a file of its own, or within another.
+func (j *judge) note(hs []chunk.Hash) bool {
+	return slices.ContainsFunc(hs, func(h chunk.Hash) bool { return j.ix.anyNote[h] })
 }
 
 // fileState is one file as the plan goes forward through its versions.
@@ -592,8 +598,8 @@ func (j *judge) take(v version, s *fileState) (bool, string) {
 	if s.present && (key(hs) == s.base && s.base != "" || key(hs) == s.last && s.last != "") {
 		return true, ""
 	}
-	if len(hs) == 1 && j.ix.notes[v.at][hs[0]] {
-		return false, fmt.Sprintf("a ransom note, in snapshot %d", v.at)
+	if j.note(hs) {
+		return false, fmt.Sprintf("holds a ransom note, in snapshot %d", v.at)
 	}
 	if s.present && 2*v.entry.Size <= s.largest {
 		return false, fmt.Sprintf("%d bytes in snapshot %d, half or less of the %d it held", v.entry.Size, v.at, s.largest)

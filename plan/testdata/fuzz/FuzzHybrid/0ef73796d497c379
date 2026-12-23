@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("an atPPPk, and honest work beside it, snaps!90000000000000")
