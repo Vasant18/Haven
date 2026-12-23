@@ -200,3 +200,48 @@ type Plan struct {
 	Restored int        `json:"restored"`
 	Waiting  int        `json:"waiting_for_review"`
 }
+
+// Approval is a ledger.KindApproval record: a person said yes or no to a plan.
+type Approval struct {
+	// Plan is the seq of the plan's record; Tree the tree approved, the plan's own
+	// or the one with the files waiting for review.
+	Plan     int64      `json:"plan"`
+	Tree     chunk.Hash `json:"tree"`
+	Review   bool       `json:"with_review,omitempty"`
+	Operator string     `json:"operator"`
+	Approve  bool       `json:"approve"`
+}
+
+// The steps of a recovery, in order; Failed ends one wherever it is.
+const (
+	StepApproved = "approved" // enough people approved: the clean room is due
+	StepVerified = "verified" // the clean room was written, read back and judged clean
+	StepCutOver  = "cut-over" // the clean room is the target; the old tree is kept
+	StepFailed   = "failed"
+)
+
+// Recovery is a ledger.KindRecovery record: a recovery reached a step.
+type Recovery struct {
+	ID   string     `json:"id"`
+	Plan int64      `json:"plan"`
+	Step string     `json:"step"`
+	Tree chunk.Hash `json:"tree"`
+	// Target is the asset's directory; Room the clean room beside it; Old where
+	// the tree it replaced is kept.
+	Target string `json:"target"`
+	Room   string `json:"room"`
+	Old    string `json:"old"`
+	// What the clean room held, read back by the agent; the scanner the host runs
+	// over it, if any, and what it said.
+	Files       int    `json:"files,omitempty"`
+	Bytes       int64  `json:"bytes,omitempty"`
+	Scanner     string `json:"scanner,omitempty"`
+	ScannerSaid string `json:"scanner_said,omitempty"`
+	// The analyzer's verdict on the tree, against the clean point.
+	Verdict string   `json:"verdict,omitempty"`
+	Score   int      `json:"score,omitempty"`
+	Why     []string `json:"why,omitempty"`
+}
+
+// VerificationEvidence is what the analyzer measured of a recovery's tree.
+const VerificationEvidence = "verification.json"

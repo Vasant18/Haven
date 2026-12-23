@@ -2,7 +2,8 @@
 //
 // The agent asks for work (GET /v1/agent/work, a long poll) and says what it did
 // (POST /v1/agent/done), with its own token as a bearer token. That token lets it
-// do nothing else: not approve, restore, forget or judge.
+// do nothing else: not approve, forget or judge. In a recovery a person approved,
+// it reads the tree's chunks from the control plane, which hands out no others.
 //
 // The agent never holds the ARK cluster's token. A task brings the storage nodes
 // and a put-only token, with which the agent can store chunks and ask whether one
@@ -22,12 +23,25 @@ import (
 const (
 	WorkPath = "/v1/agent/work"
 	DonePath = "/v1/agent/done"
+	// ChunkPath is where a recovery's chunks are read, by hash: only those of the
+	// tree approved, and only while its clean room is due.
+	ChunkPath = "/v1/agent/recoveries/{id}/chunks/{hash}"
 )
 
-// Task is a snapshot to take.
+// What a task is.
+const (
+	KindSnapshot = ""        // take a snapshot
+	KindRestore  = "restore" // write a recovery's clean room and read it back
+	KindCutover  = "cutover" // put the clean room in the target's place
+)
+
+// Task is a snapshot to take, or a step of a recovery.
 type Task struct {
 	ID    string      `json:"id"`
+	Kind  string      `json:"kind,omitempty"`
 	Asset asset.Asset `json:"asset"`
+	// Recovery is the recovery a restore or a cutover is of.
+	Recovery *Recovery `json:"recovery,omitempty"`
 	// Baits are canaries to plant first, until the control plane has seen them in
 	// a snapshot.
 	Baits []canary.Bait `json:"baits,omitempty"`
@@ -37,6 +51,13 @@ type Task struct {
 	PutToken string         `json:"put_token"`
 	Replicas int            `json:"replicas"`
 	Writes   int            `json:"writes"`
+}
+
+// Recovery is what an agent is told of a recovery: its id, which names the clean
+// room and where the old tree is kept, and the tree to restore.
+type Recovery struct {
+	ID   string     `json:"id"`
+	Tree chunk.Hash `json:"tree"`
 }
 
 // Work is what an agent is given to do: nothing, if no snapshot is due.
@@ -53,7 +74,21 @@ type Done struct {
 	// Manifest is the snapshot's manifest; its hash is Snapshot.
 	Manifest []byte           `json:"manifest,omitempty"`
 	Report   *snapshot.Report `json:"report,omitempty"`
-	Error    string           `json:"error,omitempty"`
+	// Restored is a clean room written and read back; CutOver, a cutover done.
+	Restored *Restored `json:"restored,omitempty"`
+	CutOver  bool      `json:"cut_over,omitempty"`
+	Error    string    `json:"error,omitempty"`
+}
+
+// Restored is what an agent read back from a clean room, and what the scanner the
+// host runs over it said, if there is one.
+type Restored struct {
+	Tree        chunk.Hash `json:"tree"`
+	Files       int        `json:"files"`
+	Bytes       int64      `json:"bytes"`
+	Scanner     string     `json:"scanner,omitempty"`
+	ScannerOK   bool       `json:"scanner_ok,omitempty"`
+	ScannerSaid string     `json:"scanner_said,omitempty"`
 }
 
 // MaxDone is the largest Done the control plane reads: a manifest of one chunk,
