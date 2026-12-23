@@ -374,7 +374,7 @@ func Hybrid(snaps []Snapshot, inc Incident, canaries []canary.Planted) (Plan, er
 		case chosen != nil && chosen.gone:
 			// Came and went after the base: nothing to do.
 		case chosen != nil:
-			tree[path] = chosen.entry
+			tree[path] = withMode(chosen.entry, baseFiles)
 			p.Cost.Later++
 			p.Items = append(p.Items, Item{Path: path, Action: "later", From: snaps[chosen.at].ID, Why: j.laterWhy(*chosen)})
 		case inBase:
@@ -389,13 +389,11 @@ func Hybrid(snaps []Snapshot, inc Incident, canaries []canary.Planted) (Plan, er
 		}
 	}
 	var err error
-	// Directories as the base had them, or as the newest snapshot with them has.
+	// Directories as the base had them: a mode set after it is not vouched for.
 	dirs := map[string]manifest.Entry{}
-	for i := len(snaps) - 1; i >= inc.CleanPoint; i-- {
-		for _, e := range snaps[i].Manifest.Entries {
-			if e.Kind == manifest.Dir {
-				dirs[e.Path] = e
-			}
+	for _, e := range base.Manifest.Entries {
+		if e.Kind == manifest.Dir {
+			dirs[e.Path] = e
 		}
 	}
 	if p.Tree, p.ID, err = encode(tree, dirs, base.Manifest); err != nil {
@@ -448,6 +446,18 @@ func indexOf(snaps []Snapshot) index {
 		}
 	}
 	return ix
+}
+
+// withMode gives a later version the mode its file had in the base, or, for a
+// file the base did not have, its own without group or other write: a mode set
+// after the clean point is not vouched for.
+func withMode(e manifest.Entry, base map[string]manifest.Entry) manifest.Entry {
+	if b, ok := base[e.Path]; ok {
+		e.Mode = b.Mode
+	} else {
+		e.Mode &^= 0o022
+	}
+	return e
 }
 
 // encode is the manifest of tree's files, the directories they are in, and the

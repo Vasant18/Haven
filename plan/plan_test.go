@@ -493,16 +493,24 @@ func TestAProgramIsKnownByItsFirstChunk(t *testing.T) {
 	}
 }
 
-// The tree keeps the base's directories, empty ones too, with their modes; a
-// directory that came later has the newest mode seen.
+// The tree keeps the base's directories, empty ones too, with their modes; one
+// that came later is 0755, whatever mode it was given; a file keeps the base's
+// mode, and a new one loses group and other write.
 func TestDirectoriesKeepTheirModes(t *testing.T) {
 	dir := func(path string, mode uint32) manifest.Entry {
 		return manifest.Entry{Path: path, Kind: manifest.Dir, Mode: mode}
 	}
-	base := []manifest.Entry{dir("docs", 0o750), dir("empty", 0o700), e("docs/a.txt", "a0")}
+	kept := e("docs/d.txt", "d0")
+	kept.Mode = 0o640
+	base := []manifest.Entry{dir("docs", 0o750), dir("empty", 0o700), e("docs/a.txt", "a0"), kept}
 	s0, s1, s2 := snap(0, entry.Clean, base...), snap(1, entry.Clean, base...), snap(2, entry.Clean, base...)
-	s3 := snap(3, entry.Infected, dir("docs", 0o000), dir("empty", 0o700), e("docs/a.txt", "a-enc"), dir("new", 0o711), e("new/b.txt", "b"))
-	measured(&s3, analyze.Measured{Path: "docs/a.txt", Kind: "modified", Random: true}, analyze.Measured{Path: "new/b.txt", Kind: "added"})
+	opened := e("docs/d.txt", "d1")
+	opened.Mode = 0o666
+	writable := e("docs/c.txt", "c1")
+	writable.Mode = 0o666
+	s3 := snap(3, entry.Infected, dir("docs", 0o000), dir("empty", 0o700), e("docs/a.txt", "a-enc"), dir("new", 0o777), e("new/b.txt", "b"), writable, opened)
+	measured(&s3, analyze.Measured{Path: "docs/a.txt", Kind: "modified", Random: true}, analyze.Measured{Path: "new/b.txt", Kind: "added"},
+		analyze.Measured{Path: "docs/c.txt", Kind: "added"}, analyze.Measured{Path: "docs/d.txt", Kind: "modified"})
 	snaps := []Snapshot{s0, s1, s2, s3}
 	inc, _ := Find(snaps, Options{Margin: asset.Margin{Snapshots: 2}})
 	p, err := Hybrid(snaps, inc, nil)
@@ -511,11 +519,9 @@ func TestDirectoriesKeepTheirModes(t *testing.T) {
 	}
 	modes := map[string]uint32{}
 	for _, en := range p.Tree.Entries {
-		if en.Kind == manifest.Dir {
-			modes[en.Path] = en.Mode
-		}
+		modes[en.Path] = en.Mode
 	}
-	if len(modes) != 3 || modes["docs"] != 0o750 || modes["empty"] != 0o700 || modes["new"] != 0o711 {
+	if len(modes) != 7 || modes["docs"] != 0o750 || modes["empty"] != 0o700 || modes["new"] != 0o755 || modes["docs/c.txt"] != 0o644 || modes["docs/d.txt"] != 0o640 {
 		t.Errorf("%v", modes)
 	}
 }
