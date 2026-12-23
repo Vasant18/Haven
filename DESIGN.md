@@ -195,18 +195,23 @@ plan ──▶ approval ──▶ clean room ──▶ verify ──▶ cutover 
 2. **Approval** on the control plane, by a person, with a code shown in the plan
    (as WAYNE's approvals are), and optionally by two people. The agent's host
    has no credential that can approve.
-3. **Clean room.** The plan is carried out into a new directory beside the target,
-   through ARK's restore (checked by hash as it is written).
-4. **Verify.** Every file is checked against its manifest; the restored tree is run
-   through the analyzer as if it were a snapshot (it must score clean, and no canary
-   may be missing or altered); a hook can add a scanner of the operator's choice.
+3. **Clean room.** The agent carries the plan out into a new directory beside the
+   target, through ARK's restore (checked by hash as it is written). It reads the
+   tree's chunks from the control plane, which hands out no others, so it still
+   holds no ARK credential.
+4. **Verify.** The clean room is read back and must hash to the tree; the tree is
+   run through the analyzer against the clean point as if it were a snapshot (it
+   must score clean, and no canary may be missing or altered); a scanner of the
+   host's choice, set on the host, can be run over it too.
 5. **Cutover.** The target is replaced by the clean room (an atomic rename where
    the filesystem allows, a move of the old tree aside where not), and the old tree
    is kept, not deleted: it is evidence.
 6. **Ledger.** Plan, approvals, verification and cutover are records.
 
-A crash anywhere leaves either the old tree or the new one, and the ledger
-says which step it reached.
+A crash anywhere leaves either the old tree or the new one (between the cutover's
+two renames, both beside the target under their own names, which the cutover, run
+again, finishes), and the ledger says which step it reached. See
+[docs/recovery.md](docs/recovery.md).
 
 ## The investigator
 
