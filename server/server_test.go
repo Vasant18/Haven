@@ -368,11 +368,25 @@ func TestATaskNotReportedOnIsHandedOutAgain(t *testing.T) {
 	if len(first) != 1 {
 		t.Fatal(first)
 	}
-	e.clock.Add(29 * time.Minute)
-	if again := e.srv.claim("laptop"); len(again) != 0 {
-		t.Fatalf("handed out again after 29 minutes: %+v", again)
+	// Its agent says it is still at it: not handed out again, however long.
+	for range 3 {
+		e.clock.Add(90 * time.Second)
+		if r := e.do("POST", agentapi.BeatPath, e.token, agentapi.Working{Task: first[0].ID, Asset: "docs"}); r.StatusCode != 204 {
+			t.Fatalf("a beat: %d", r.StatusCode)
+		}
+		if again := e.srv.claim("laptop"); len(again) != 0 {
+			t.Fatalf("handed out again while its agent is at it: %+v", again)
+		}
 	}
-	e.clock.Add(2 * time.Minute)
+	if r := e.do("POST", agentapi.BeatPath, e.token, agentapi.Working{Task: "another", Asset: "docs"}); r.StatusCode != 409 {
+		t.Errorf("a beat for a task that is not out: %d", r.StatusCode)
+	}
+	// It falls silent: two minutes on, the task is handed out again.
+	e.clock.Add(time.Minute)
+	if again := e.srv.claim("laptop"); len(again) != 0 {
+		t.Fatalf("handed out again after a minute's silence: %+v", again)
+	}
+	e.clock.Add(90 * time.Second)
 	again := e.claimPrepared("laptop")
 	if len(again) != 1 || again[0].ID == first[0].ID {
 		t.Fatalf("%+v", again)

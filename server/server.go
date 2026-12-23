@@ -54,8 +54,9 @@ type Config struct {
 	// Poll is how often the catalog is read for new snapshots and the registry for
 	// new assets (0: 5 s).
 	Poll time.Duration
-	// TaskTimeout is how long a task handed to an agent is waited for before it is
-	// handed out again (0: 30 minutes).
+	// TaskTimeout is how long a task is waited for with no word from its agent,
+	// which says it is still at it every agentapi.Beat, before it is taken back and
+	// handed out again (0: two minutes).
 	TaskTimeout time.Duration
 	// RetryAfter is how long after a failed snapshot the next is tried (0: a minute).
 	RetryAfter time.Duration
@@ -109,7 +110,7 @@ type tracked struct {
 
 type issued struct {
 	id, host string
-	at       time.Time
+	at       time.Time // handed out, or last said to be worked on
 	baits    []canary.Bait
 	session  string // the ARK upload session the snapshot is committed in
 }
@@ -120,7 +121,7 @@ func Open(ctx context.Context, cfg Config) (*Server, error) {
 		cfg.Poll = 5 * time.Second
 	}
 	if cfg.TaskTimeout == 0 {
-		cfg.TaskTimeout = 30 * time.Minute
+		cfg.TaskTimeout = 2 * time.Minute
 	}
 	if cfg.RetryAfter == 0 {
 		cfg.RetryAfter = time.Minute
@@ -413,6 +414,9 @@ func (s *Server) claim(host string) []agentapi.Task {
 		if !t.last.IsZero() && now.Sub(t.last) < t.asset.Policy.Every.D() {
 			continue
 		}
+		if t.task != nil {
+			s.cfg.Logf("asset %s: the agent on %s fell silent on a task; it is handed out again", name, t.task.host)
+		}
 		t.task = &issued{id: newTaskID(), host: host, at: now}
 		if !t.canaries {
 			t.task.baits = canary.Make(s.secret, name, t.asset.Policy.Canaries)
@@ -456,6 +460,7 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET "+agentapi.WorkPath, s.work)
 	mux.HandleFunc("POST "+agentapi.DonePath, s.done)
+	mux.HandleFunc("POST "+agentapi.BeatPath, s.beat)
 	mux.HandleFunc("GET "+agentapi.ChunkPath, s.chunk)
 	mux.HandleFunc("GET /v1/health", func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "ok\n") })
 	s.routes(mux)
@@ -514,6 +519,43 @@ func (s *Server) work(w http.ResponseWriter, r *http.Request) {
 		case <-time.After(min(250*time.Millisecond, time.Until(deadline))):
 		}
 	}
+}
+
+// beat is an agent saying it is still at a task.
+func (s *Server) beat(w http.ResponseWriter, r *http.Request) {
+	host, ok := s.agent(w, r)
+	if !ok {
+		return
+	}
+	var b agentapi.Working
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&b); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	t := s.assets[b.Asset]
+	if t == nil || t.asset.Host != host {
+		http.Error(w, "no such asset on this host", http.StatusForbidden)
+		return
+	}
+	for _, task := range []*issued{t.task, t.recoveryTask()} {
+		if task != nil && task.id == b.Task && task.host == host {
+			task.at = s.cfg.Now()
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+	}
+	http.Error(w, "no such task, or it was handed out again", http.StatusConflict)
+}
+
+// recoveryTask is the step of the asset's recovery that is out, if one is. Under
+// Server.mu.
+func (t *tracked) recoveryTask() *issued {
+	if t.recovery == nil {
+		return nil
+	}
+	return t.recovery.task
 }
 
 func (s *Server) done(w http.ResponseWriter, r *http.Request) {

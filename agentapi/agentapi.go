@@ -13,6 +13,8 @@
 package agentapi
 
 import (
+	"time"
+
 	"github.com/Vasant18/ark/chunk"
 	"github.com/Vasant18/ark/place"
 	"github.com/Vasant18/haven/asset"
@@ -23,6 +25,9 @@ import (
 const (
 	WorkPath = "/v1/agent/work"
 	DonePath = "/v1/agent/done"
+	// BeatPath is where an agent says, every Beat, that it is still at a task: one
+	// it falls silent on is taken back and handed out again.
+	BeatPath = "/v1/agent/beat"
 	// ChunkPath is where a recovery's chunks are read, by hash: only those of the
 	// tree approved, and only while its clean room is due.
 	ChunkPath = "/v1/agent/recoveries/{id}/chunks/{hash}"
@@ -58,6 +63,15 @@ type Task struct {
 type Recovery struct {
 	ID   string     `json:"id"`
 	Tree chunk.Hash `json:"tree"`
+}
+
+// Beat is how often an agent working on a task says so.
+const Beat = 20 * time.Second
+
+// Working is what an agent says while it is at a task.
+type Working struct {
+	Task  string `json:"task"`
+	Asset string `json:"asset"`
 }
 
 // Work is what an agent is given to do: nothing, if no snapshot is due.

@@ -38,6 +38,8 @@ type Config struct {
 	HTTP      *http.Client
 	// Wait is how long a request for work is held open (0: 25 s).
 	Wait time.Duration
+	// Beat is how often the agent says it is still at a task (0: agentapi.Beat).
+	Beat time.Duration
 	// Scanner is a program of the host's own, run over a recovery's clean room
 	// with its path as the one argument: it must exit 0 for the recovery to go on.
 	Scanner string
@@ -75,8 +77,10 @@ func Run(ctx context.Context, c Config) error {
 	return nil
 }
 
-// do does one task and says how it went.
+// do does one task and says how it went, saying all the while that it is at it.
 func (c Config) do(ctx context.Context, t agentapi.Task) {
+	stop := c.beat(ctx, t)
+	defer stop()
 	switch t.Kind {
 	case agentapi.KindSnapshot:
 		c.snapshot(ctx, t)
@@ -198,6 +202,42 @@ func (c Config) cutover(t agentapi.Task) agentapi.Done {
 	done.CutOver = true
 	c.Logf("asset %s: recovery %s cut over; the old tree is at %s", t.Asset.Name, t.Recovery.ID, p.Old)
 	return done
+}
+
+// beat says every Beat that the agent is at t, until stop is called.
+func (c Config) beat(ctx context.Context, t agentapi.Task) (stop func()) {
+	every := c.Beat
+	if every == 0 {
+		every = agentapi.Beat
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		body, _ := json.Marshal(agentapi.Working{Task: t.ID, Asset: t.Asset.Name})
+		tick := time.NewTicker(every)
+		defer tick.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+			}
+			bctx, bcancel := context.WithTimeout(ctx, every)
+			req, err := http.NewRequestWithContext(bctx, http.MethodPost, strings.TrimRight(c.Server, "/")+agentapi.BeatPath, bytes.NewReader(body))
+			if err == nil {
+				var resp *http.Response
+				if resp, err = c.call(req); err == nil {
+					resp.Body.Close()
+				}
+			}
+			bcancel()
+			if err != nil && ctx.Err() == nil {
+				c.Logf("asset %s: saying the task is still being done: %v", t.Asset.Name, err)
+			}
+		}
+	}()
+	return func() { cancel(); <-done }
 }
 
 type statusError struct {
