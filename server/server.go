@@ -451,13 +451,17 @@ func (s *Server) prepare(ctx context.Context, task *agentapi.Task) error {
 	return nil
 }
 
-// Handler serves the agents' API.
+// Handler serves the agents' API, the API for people, and the web page.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET "+agentapi.WorkPath, s.work)
 	mux.HandleFunc("POST "+agentapi.DonePath, s.done)
 	mux.HandleFunc("GET "+agentapi.ChunkPath, s.chunk)
 	mux.HandleFunc("GET /v1/health", func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "ok\n") })
+	s.routes(mux)
+	mux.HandleFunc("GET /{$}", page("index.html", "text/html; charset=utf-8"))
+	mux.HandleFunc("GET /app.js", page("app.js", "text/javascript; charset=utf-8"))
+	mux.HandleFunc("GET /style.css", page("style.css", "text/css; charset=utf-8"))
 	return mux
 }
 

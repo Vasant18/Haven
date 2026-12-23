@@ -1,0 +1,54 @@
+:root {
+  --bg: #0f1115; --panel: #161a21; --line: #252b35; --text: #e6e8eb; --muted: #8b93a1;
+  --clean: #3fb27f; --suspect: #e0a63a; --infected: #e5534b; --accent: #7aa2f7;
+  font: 14px/1.5 ui-sans-serif, -apple-system, "Segoe UI", system-ui, sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); }
+code, .mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12.5px; }
+.bar { display: flex; align-items: baseline; gap: 12px; padding: 14px 24px; border-bottom: 1px solid var(--line); }
+.mark { font-weight: 650; letter-spacing: .02em; font-size: 16px; }
+.sub, .muted { color: var(--muted); }
+.grow { flex: 1; }
+button { background: var(--accent); color: #0b0d11; border: 0; border-radius: 6px; padding: 7px 14px; font: inherit; font-weight: 600; cursor: pointer; }
+button.quiet { background: transparent; color: var(--muted); border: 1px solid var(--line); }
+button.danger { background: transparent; color: var(--infected); border: 1px solid var(--infected); }
+button:disabled { opacity: .45; cursor: default; }
+input[type=password], input[type=text] { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; font: inherit; }
+.signin { max-width: 440px; margin: 12vh auto; padding: 0 24px; }
+.signin form { display: flex; gap: 8px; } .signin input { flex: 1; }
+.error { color: var(--infected); min-height: 1.5em; }
+.app { display: grid; grid-template-columns: 240px 1fr; min-height: calc(100vh - 53px); }
+.assets { border-right: 1px solid var(--line); padding: 16px; }
+.assets h2, .asset h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0 0 10px; }
+.assets ul { list-style: none; margin: 0; padding: 0; }
+.assets li { padding: 8px 10px; border-radius: 6px; cursor: pointer; display: flex; justify-content: space-between; gap: 8px; }
+.assets li:hover, .assets li.on { background: var(--panel); }
+.asset { padding: 20px 28px; max-width: 1100px; }
+.head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.head h1 { margin: 0; font-size: 22px; }
+.badge { display: inline-block; padding: 1px 8px; border-radius: 99px; font-size: 12px; font-weight: 600; border: 1px solid currentColor; }
+.clean { color: var(--clean); } .suspect { color: var(--suspect); } .infected { color: var(--infected); }
+.open { color: var(--infected); } .closed { color: var(--muted); }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; margin: 16px 0; }
+.card h3 { margin: 0 0 8px; font-size: 15px; }
+.stats { display: flex; gap: 28px; flex-wrap: wrap; margin: 8px 0 4px; }
+.stats div b { display: block; font-size: 20px; } .stats div span { color: var(--muted); font-size: 12px; }
+.code { font-family: ui-monospace, Menlo, monospace; font-size: 20px; letter-spacing: .15em; color: var(--accent); }
+.row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-weight: 500; font-size: 12px; }
+td.path { font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; word-break: break-all; }
+.filters { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.filters button { padding: 3px 10px; font-size: 12px; }
+.timeline { list-style: none; padding: 0; margin: 0; }
+.timeline li { padding: 8px 0; border-bottom: 1px solid var(--line); display: grid; grid-template-columns: 160px 90px 1fr; gap: 10px; }
+.timeline .when { color: var(--muted); font-size: 12.5px; }
+.timeline .kind { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+.timeline ul { margin: 4px 0 0; padding-left: 18px; color: var(--muted); }
+.steps { display: flex; gap: 8px; flex-wrap: wrap; }
+.steps span { padding: 3px 10px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+.steps span.done { color: var(--clean); border-color: var(--clean); }
+.steps span.failed { color: var(--infected); border-color: var(--infected); }

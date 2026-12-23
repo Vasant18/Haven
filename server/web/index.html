@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Haven</title>
+<link rel="stylesheet" href="/style.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<header class="bar">
+  <span class="mark">Haven</span>
+  <span class="sub">clean recovery</span>
+  <span class="grow"></span>
+  <span id="who" class="muted"></span>
+  <button id="signout" class="quiet" hidden>Sign out</button>
+</header>
+
+<section id="signin" class="signin" hidden>
+  <h1>Sign in</h1>
+  <p class="muted">An operator's token, from <code>haven-server operator add</code>. It is kept in this tab only.</p>
+  <form id="signin-form">
+    <input id="token" type="password" autocomplete="off" spellcheck="false" placeholder="hvo_…" required>
+    <button type="submit">Sign in</button>
+  </form>
+  <p id="signin-error" class="error"></p>
+</section>
+
+<main id="app" class="app" hidden>
+  <nav class="assets">
+    <h2>Assets</h2>
+    <ul id="assets"></ul>
+  </nav>
+  <section id="asset" class="asset">
+    <p class="muted">Pick an asset.</p>
+  </section>
+</main>
+</body>
+</html>
