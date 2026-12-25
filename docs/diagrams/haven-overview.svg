@@ -24,7 +24,7 @@
 <text x="1264" y="153.0" font-size="15" font-weight="600" fill="#ececec">Monitoring</text>
 <text x="1264" y="177.0" font-size="12" fill="#a3a3aa">examples/check.sh from cron:</text>
 <text x="1264" y="193.0" font-size="12" fill="#a3a3aa">exit 0, 1 or 2 from the verdicts</text>
-<rect x="70" y="385" width="270" height="330" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<rect x="70" y="385" width="270" height="195" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
 <text x="84" y="413.0" font-size="15" font-weight="600" fill="#ececec">Protected host</text>
 <text x="84" y="437.0" font-size="12" fill="#a3a3aa">haven-agent runs here, as a user that can</text>
 <text x="84" y="453.0" font-size="12" fill="#a3a3aa">read the folder and write beside it</text>
@@ -72,7 +72,7 @@
 <path d="M340,426.5 L530,426.5" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
 <path d="M530.0,426.5 L521.0,430.6 L521.0,422.4 Z" fill="#9a9aa0"/>
 <path d="M340.0,426.5 L349.0,422.4 L349.0,430.6 Z" fill="#9a9aa0"/>
-<path d="M340,676.5 L530,676.5" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M205.0,580 L205.0,662.5 Q205.0,676.5 219.0,676.5 L530,676.5" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
 <path d="M530.0,676.5 L521.0,680.5 L521.0,672.5 Z" fill="#9a9aa0"/>
 <path d="M840,468 L840,635" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
 <path d="M840.0,635.0 L836.0,626.0 L844.0,626.0 Z" fill="#9a9aa0"/>
@@ -86,8 +86,8 @@
 <text x="1530.5" y="273.5" font-size="12" text-anchor="middle" fill="#dcdcdf">haven assets</text>
 <rect x="392.98046875" y="416.5" width="84.0390625" height="20" fill="#1e1e1e"/>
 <text x="435.0" y="431.0" font-size="12" text-anchor="middle" fill="#dcdcdf">tasks, reports</text>
-<rect x="368.94921875" y="666.5" width="132.1015625" height="20" fill="#1e1e1e"/>
-<text x="435.0" y="681.0" font-size="12" text-anchor="middle" fill="#dcdcdf">chunks, put-only token</text>
+<rect x="350.19921875" y="666.5" width="132.1015625" height="20" fill="#1e1e1e"/>
+<text x="416.25" y="681.0" font-size="12" text-anchor="middle" fill="#dcdcdf">chunks, put-only token</text>
 <rect x="792.96484375" y="528.14" width="94.0703125" height="20" fill="#1e1e1e"/>
 <text x="840.0" y="542.64" font-size="12" text-anchor="middle" fill="#dcdcdf">reads the bytes</text>
 <rect x="1111.982421875" y="528.14" width="86.03515625" height="20" fill="#1e1e1e"/>
