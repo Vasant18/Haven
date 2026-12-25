@@ -12,7 +12,7 @@ version `go.mod` names (the first run needs the network, or ARK in the module ca
 | `scripts/schedule.sh` | `127.0.0.1:17800` the control plane; `17811` to `17813` three ARK nodes | until the script ends |
 | `scripts/recovery.sh` | the same ports, so not at the same time as `schedule.sh` | until the script ends |
 | `scripts/kill.sh` | the same ports again, so on its own | until the script ends |
-| `docker compose up` (the demo) | `127.0.0.1:18060` the control plane; `18061` to `18063` three ARK nodes | until `docker compose down -v` |
+| `docker compose up` (the demo), and `examples/demo-isolation.sh` against it | `127.0.0.1:18060` the control plane; `18061` to `18063` three ARK nodes | until `docker compose down -v` |
 | `haven-server run` by hand | `127.0.0.1:17800` unless `-listen` says otherwise | until stopped |
 
 Haven's scripts keep to 17800 to 17899 and its Docker demo to 18060 to 18069. Before a script, check its ports are free:

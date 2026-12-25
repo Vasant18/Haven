@@ -4,7 +4,9 @@ Haven needs three things running: an [ARK](https://github.com/Vasant18/ARK)
 cluster that holds the backups, one control plane (`haven-server`), and an agent
 (`haven-agent`) on every machine you protect. This page covers what to run where,
 how to install it, and a worked set-up for a small company. To try it first on one
-machine, use the Docker demo in the [README](../README.md#quick-start).
+machine, use the Docker demo in the [README](../README.md#quick-start). It follows
+the layout below: the agent's token is on the agent's side, the operator's and reader's
+tokens and ARK's cluster token are not.
 
 ## What runs where
 

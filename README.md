@@ -37,7 +37,7 @@ Haven control plane, and a small agent on each machine you protect.
 - **Evidence that cannot be rewritten.** Snapshots, verdicts, plans, approvals and recovery
   steps are signed records in a hash chain, kept in locked ARK sets.
 - **An assistant that can look but not touch.** An AI investigator can read an incident
-  over MCP and write an account. The report keeps its words apart from the ledger's facts.
+  over MCP and write an account, kept apart from the ledger's facts.
 
 ## How you would use it
 
@@ -56,9 +56,8 @@ docs   fileserver  /data/docs  clean    0      2026-12-25 06:37:31  -         -
 ```
 
 Within a minute there is a first snapshot, canary files planted among your real ones (8
-by default, 4 in the demo below), and a verdict: clean, "while learning" the folder's
-usual pattern of change.
-[docs/deploy.md](docs/deploy.md) has the whole set-up for a 50-person company.
+by default, 4 in the demo below), and a clean verdict, "while learning" the folder's usual
+change. [docs/deploy.md](docs/deploy.md) has a whole set-up for a 50-person company.
 
 **Day 30: live with it.** A check script exits non-zero on a suspect verdict or an open
 incident, for cron or your monitoring. Once a few weeks of verdicts have shown what is
@@ -126,6 +125,7 @@ export COMPOSE_PROGRESS=quiet
 docker compose up -d --build            # about a minute the first time
 
 docker compose run --rm haven assets    # clean, after the first snapshot (about half a minute)
+sh examples/demo-isolation.sh           # the agent container holds only its own token
 docker compose run --rm work            # pretend office work...
 sleep 70; docker compose run --rm work  # ...recorded in a snapshot each time
 sleep 70
@@ -138,10 +138,20 @@ docker compose run --rm haven recovery docs         # until it says cut-over
 docker compose --profile tools down -v              # remove everything
 ```
 
-Everything is on `127.0.0.1`: the control plane at `18060`, ARK's nodes at `18061` to
-`18063`. The tokens in the Compose file are public, so never use them for anything real.
-To run Haven for real, see [Running it for real](#running-it-for-real).
+Everything is on `127.0.0.1` (control plane `18060`, ARK's nodes `18061` to `18063`). The
+tokens in the Compose file are public: never use them for anything real.
 
+The agent container stands in for a protected host that an attacker may own, so it holds
+its own token and nothing else; the operator's and reader's tokens, ARK's token and the
+signing key live in other containers. `examples/demo-isolation.sh` checks five things, the
+last being that the agent's token is refused as an operator's:
+
+```
+  ok: the operator's and reader's token file does not exist in the agent container
+  ok: the agent's token is refused as an operator's: it cannot read the assets or approve a recovery
+```
+
+To run Haven for real, see [Running it for real](#running-it-for-real).
 ## How it works
 
 ### A snapshot, from the agent to a verdict
@@ -209,8 +219,7 @@ give an account.
 | Signed, hash-chained ledger in locked ARK sets | ready |
 | `haven` command, a web page, `haven-sim` evaluation | ready |
 | Investigator over MCP (`haven-mcp`) and an incident report | early: tested with a scripted client, not a real model |
-| Alerts (email, webhook), a metrics endpoint, dismissing a false alarm | planned ([roadmap](docs/roadmap.md)) |
-| TLS, per-asset roles, a standby control plane | planned |
+| Alerts, metrics, dismissing a false alarm, TLS, per-asset roles, a standby ([roadmap](docs/roadmap.md)) | planned |
 
 ## Configuration
 
@@ -268,7 +277,7 @@ the control plane were killed mid-upload, mid-clean-room and mid-recovery.
   two approvers for assets that matter.
 - A slow, careful attack is caught late, and attacks that encrypt into text or keep photo
   headers are not in the evaluation.
-- Haven closes an incident only by a recovery; there is no way yet to dismiss a false alarm.
+- An incident closes only by a recovery; a false alarm cannot be dismissed yet.
 
 [SECURITY.md](SECURITY.md) says how to report a problem.
 
@@ -286,11 +295,10 @@ that looks like an attack ([docs/evaluation.md](docs/evaluation.md)).
 | Plans holding a chunk an attack wrote | none |
 | Honest work kept beyond restoring the clean point | 47 to 75 % office, 87 to 99 % developer, 33 to 50 % server |
 
-A 2,000-file snapshot is judged in 7.5 ms and a plan over 10,000 files in 0.14 s. A
-64 MiB clean room is written and read back at 49 MB/s. Measured on an Apple M2 laptop
-with ARK on loopback ([docs/numbers.md](docs/numbers.md)). The scenarios were written by
-the same people as the rules, so read these as a regression suite, not a promise about
-your files.
+A 2,000-file snapshot is judged in 7.5 ms and a plan over 10,000 files in 0.14 s, on an
+Apple M2 laptop with ARK on loopback ([docs/numbers.md](docs/numbers.md)). The scenarios
+were written by the same people as the rules: read these as a regression suite, not a
+promise about your files.
 
 ## Works with
 
@@ -298,16 +306,15 @@ your files.
   can be erased. Haven is its main customer.
 - **An MCP client**: the investigator is any one, a [WAYNE](https://github.com/Vasant18/Wayne)
   agent for example, running `haven-mcp` with a reader's token.
-- **Your antivirus**: `haven-agent -scanner` runs a program of yours over every clean room.
-- **Your monitoring**: `examples/check.sh` and the health endpoint.
-- Haven uses the same randomness tests as [Rewind](https://github.com/Vasant18/Rewind), which
-  undoes what an AI agent did to a folder.
+- **Your antivirus and monitoring**: `haven-agent -scanner` runs a program of yours over
+  every clean room; `examples/check.sh` turns the verdicts into an exit code.
+- Haven uses the same randomness tests as [Rewind](https://github.com/Vasant18/Rewind).
 
 ## Status and support
 
-Version 0.1.0: working end to end, early, unaudited. The known gaps are in the
-[roadmap](docs/roadmap.md). Report vulnerabilities privately, as [SECURITY.md](SECURITY.md)
-says. Contributions: [CONTRIBUTING.md](CONTRIBUTING.md). Licence: MIT.
+Version 0.1: working end to end, early, unaudited; known gaps in the [roadmap](docs/roadmap.md).
+Report vulnerabilities privately ([SECURITY.md](SECURITY.md)). Contributing:
+[CONTRIBUTING.md](CONTRIBUTING.md). Licence: MIT.
 
 [Deploying](docs/deploy.md) · [Configuring](docs/configure.md) · [Operating](docs/operate.md) ·
 [How it was built and checked](DESIGN.md) · [All docs](docs) · [Changelog](CHANGELOG.md)

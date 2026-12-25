@@ -117,7 +117,9 @@ nothing real is touched.
 6. Look at `haven-server ledger -dir /var/lib/haven -verify drill`: it reads every record
    and every piece of evidence and checks the chain.
 
-The Docker demo in the README is this drill with everything in containers.
+The Docker demo in the README is this drill with everything in containers. Its agent
+container is the protected host and holds only its own token, as a real agent does:
+`sh examples/demo-isolation.sh` shows it cannot read the operator's token or approve.
 
 ## Backing up the control plane
 

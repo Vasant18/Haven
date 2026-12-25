@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.1.1
+
+- The demo no longer gives the agent container the operator and reader tokens. The
+  Compose demo now keeps the agent's token on a volume only the agent reads, the
+  operator's and reader's tokens on one only the `haven` command reads, and gives each
+  service only the ARK credentials it needs. `examples/demo-isolation.sh` (`make
+  demo-check`) shows that the agent container cannot read the other tokens or the
+  signing key, and that its token is refused as an operator's.
+
 ## v0.1.0
 
 First public release.
