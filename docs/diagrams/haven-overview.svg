@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1672" height="760" viewBox="4 20 1672 760" font-family="Helvetica Neue, Helvetica, Arial, sans-serif">
+<rect x="4" y="20" width="1672" height="760" fill="#1e1e1e"/>
+<rect x="500" y="70" width="1140" height="160" rx="2" fill="#252526" stroke="#7a7a80" stroke-width="1.6"/>
+<rect x="500" y="56" width="134.01171875" height="28" fill="#8a8a90"/>
+<text x="511" y="75" font-size="14" font-weight="600" fill="#1e1e1e">People and tools</text>
+<rect x="40" y="330" width="330" height="440" rx="2" fill="#1f262e" stroke="#3d8bd6" stroke-width="1.6"/>
+<rect x="40" y="316" width="112.7890625" height="28" fill="#4da3f0"/>
+<text x="51" y="335" font-size="14" font-weight="600" fill="#10202e">Your systems</text>
+<rect x="500" y="330" width="1140" height="190" rx="2" fill="#1f2b24" stroke="#35b25c" stroke-width="1.6"/>
+<rect x="500" y="316" width="251.515625" height="28" fill="#3fbf66"/>
+<text x="511" y="335" font-size="14" font-weight="600" fill="#102016">Haven control plane: haven-server</text>
+<rect x="500" y="580" width="1140" height="190" rx="2" fill="#2b2620" stroke="#e8761a" stroke-width="1.6"/>
+<rect x="500" y="566" width="246.046875" height="28" fill="#ff8a1f"/>
+<text x="511" y="585" font-size="14" font-weight="600" fill="#1e1e1e">ARK cluster: three or more nodes</text>
+<rect x="530" y="125" width="330" height="83" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="544" y="153.0" font-size="15" font-weight="600" fill="#ececec">IT admin</text>
+<text x="544" y="177.0" font-size="12" fill="#a3a3aa">haven plan, approve, report;</text>
+<text x="544" y="193.0" font-size="12" fill="#a3a3aa">the web page. An operator&#x27;s token</text>
+<rect x="890" y="125" width="330" height="83" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="904" y="153.0" font-size="15" font-weight="600" fill="#ececec">Investigator</text>
+<text x="904" y="177.0" font-size="12" fill="#a3a3aa">an AI agent over haven-mcp:</text>
+<text x="904" y="193.0" font-size="12" fill="#a3a3aa">reads, and gives an account. A reader&#x27;s token</text>
+<rect x="1250" y="125" width="330" height="83" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="1264" y="153.0" font-size="15" font-weight="600" fill="#ececec">Monitoring</text>
+<text x="1264" y="177.0" font-size="12" fill="#a3a3aa">examples/check.sh from cron:</text>
+<text x="1264" y="193.0" font-size="12" fill="#a3a3aa">exit 0, 1 or 2 from the verdicts</text>
+<rect x="70" y="385" width="270" height="330" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="84" y="413.0" font-size="15" font-weight="600" fill="#ececec">Protected host</text>
+<text x="84" y="437.0" font-size="12" fill="#a3a3aa">haven-agent runs here, as a user that can</text>
+<text x="84" y="453.0" font-size="12" fill="#a3a3aa">read the folder and write beside it</text>
+<text x="84" y="469.0" font-size="12" fill="#a3a3aa">Takes the snapshots the control plane asks</text>
+<text x="84" y="485.0" font-size="12" fill="#a3a3aa">for</text>
+<text x="84" y="501.0" font-size="12" fill="#a3a3aa">Plants canaries and watches them</text>
+<text x="84" y="517.0" font-size="12" fill="#a3a3aa">In a recovery: writes the clean room, reads it</text>
+<text x="84" y="533.0" font-size="12" fill="#a3a3aa">back, runs your scanner, swaps it in</text>
+<text x="84" y="549.0" font-size="12" fill="#a3a3aa">Holds one token of its own, and no ARK</text>
+<text x="84" y="565.0" font-size="12" fill="#a3a3aa">credential</text>
+<rect x="530" y="385" width="240" height="83" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="544" y="413.0" font-size="15" font-weight="600" fill="#ececec">Schedule and tasks</text>
+<text x="544" y="437.0" font-size="12" fill="#a3a3aa">when each asset is due; hands the</text>
+<text x="544" y="453.0" font-size="12" fill="#a3a3aa">agent a task and a put-only token</text>
+<rect x="800" y="385" width="240" height="83" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="814" y="413.0" font-size="15" font-weight="600" fill="#ececec">Analyzer</text>
+<text x="814" y="437.0" font-size="12" fill="#a3a3aa">judges each snapshot from the bytes</text>
+<text x="814" y="453.0" font-size="12" fill="#a3a3aa">in ARK: clean, suspect, infected</text>
+<rect x="1070" y="385" width="240" height="83" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="1084" y="413.0" font-size="15" font-weight="600" fill="#ececec">Ledger</text>
+<text x="1084" y="437.0" font-size="12" fill="#a3a3aa">signed, hash-chained record of</text>
+<text x="1084" y="453.0" font-size="12" fill="#a3a3aa">every verdict, plan and approval</text>
+<rect x="1340" y="385" width="240" height="83" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="1354" y="413.0" font-size="15" font-weight="600" fill="#ececec">Incidents and plans</text>
+<text x="1354" y="437.0" font-size="12" fill="#a3a3aa">onset, clean point, a hybrid plan,</text>
+<text x="1354" y="453.0" font-size="12" fill="#a3a3aa">and the recovery&#x27;s steps</text>
+<rect x="530" y="635" width="350" height="83" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="544" y="663.0" font-size="15" font-weight="600" fill="#ececec">Storage nodes</text>
+<text x="544" y="687.0" font-size="12" fill="#a3a3aa">every chunk, three copies, named by its SHA-256</text>
+<text x="544" y="703.0" font-size="12" fill="#a3a3aa">the node API has no delete</text>
+<rect x="910" y="635" width="330" height="83" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="924" y="663.0" font-size="15" font-weight="600" fill="#ececec">Catalog and locks</text>
+<text x="924" y="687.0" font-size="12" fill="#a3a3aa">each snapshot set and each ledger set,</text>
+<text x="924" y="703.0" font-size="12" fill="#a3a3aa">locked: locks only grow</text>
+<rect x="1270" y="635" width="340" height="83" rx="7" fill="#1a2c2c" stroke="#22a6a6" stroke-width="2"/>
+<text x="1284" y="663.0" font-size="15" font-weight="600" fill="#ececec">Why a stolen token is not enough</text>
+<text x="1284" y="687.0" font-size="12" fill="#a3a3aa">The agent&#x27;s token can send chunks and ask whether one</text>
+<text x="1284" y="703.0" font-size="12" fill="#a3a3aa">is held. It cannot read, list or forget</text>
+<path d="M810.5,208 L810.5,330" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M810.5,330.0 L806.5,321.0 L814.5,321.0 Z" fill="#9a9aa0"/>
+<path d="M1170.5,208 L1170.5,330" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M1170.5,330.0 L1166.5,321.0 L1174.5,321.0 Z" fill="#9a9aa0"/>
+<path d="M1530.5,208 L1530.5,330" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M1530.5,330.0 L1526.5,321.0 L1534.5,321.0 Z" fill="#9a9aa0"/>
+<path d="M340,426.5 L530,426.5" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M530.0,426.5 L521.0,430.6 L521.0,422.4 Z" fill="#9a9aa0"/>
+<path d="M340.0,426.5 L349.0,422.4 L349.0,430.6 Z" fill="#9a9aa0"/>
+<path d="M340,676.5 L530,676.5" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M530.0,676.5 L521.0,680.5 L521.0,672.5 Z" fill="#9a9aa0"/>
+<path d="M840,468 L840,635" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M840.0,635.0 L836.0,626.0 L844.0,626.0 Z" fill="#9a9aa0"/>
+<path d="M1155,468 L1155,635" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M1155.0,635.0 L1151.0,626.0 L1159.0,626.0 Z" fill="#9a9aa0"/>
+<rect x="765.796875" y="259.0" width="89.40625" height="20" fill="#1e1e1e"/>
+<text x="810.5" y="273.5" font-size="12" text-anchor="middle" fill="#dcdcdf">operator token</text>
+<rect x="1130.802734375" y="259.0" width="79.39453125" height="20" fill="#1e1e1e"/>
+<text x="1170.5" y="273.5" font-size="12" text-anchor="middle" fill="#dcdcdf">reader token</text>
+<rect x="1489.13671875" y="259.0" width="82.7265625" height="20" fill="#1e1e1e"/>
+<text x="1530.5" y="273.5" font-size="12" text-anchor="middle" fill="#dcdcdf">haven assets</text>
+<rect x="392.98046875" y="416.5" width="84.0390625" height="20" fill="#1e1e1e"/>
+<text x="435.0" y="431.0" font-size="12" text-anchor="middle" fill="#dcdcdf">tasks, reports</text>
+<rect x="368.94921875" y="666.5" width="132.1015625" height="20" fill="#1e1e1e"/>
+<text x="435.0" y="681.0" font-size="12" text-anchor="middle" fill="#dcdcdf">chunks, put-only token</text>
+<rect x="792.96484375" y="528.14" width="94.0703125" height="20" fill="#1e1e1e"/>
+<text x="840.0" y="542.64" font-size="12" text-anchor="middle" fill="#dcdcdf">reads the bytes</text>
+<rect x="1111.982421875" y="528.14" width="86.03515625" height="20" fill="#1e1e1e"/>
+<text x="1155.0" y="542.64" font-size="12" text-anchor="middle" fill="#dcdcdf">records, locks</text>
+</svg>
