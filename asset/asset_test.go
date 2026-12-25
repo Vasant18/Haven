@@ -28,6 +28,9 @@ func TestAnAssetWithOnlyANameAHostAndAPathGetsTheDefaults(t *testing.T) {
 	if a.Policy.Every.D() != time.Hour || a.Policy.Margin.Snapshots != 2 || a.Policy.Sensitivity != Normal || a.Policy.KeepLast == 0 || a.Policy.Canaries != 8 {
 		t.Errorf("%+v", a.Policy)
 	}
+	if a.Policy.IsolationHold.D() != 14*24*time.Hour || a.Policy.EvidenceLock.D() != 365*24*time.Hour {
+		t.Errorf("the hold and the evidence lock: %v %v", a.Policy.IsolationHold, a.Policy.EvidenceLock)
+	}
 	if a.SnapshotSet() != "haven/docs" || a.LedgerSet() != "haven/docs/ledger" {
 		t.Error(a.SnapshotSet(), a.LedgerSet())
 	}
@@ -69,6 +72,14 @@ func TestCheckRefusesAssetsThatMakeNoSense(t *testing.T) {
 		"a lock under the interval":   func(a *Asset) { a.Policy.Lock = Duration(time.Minute) },
 		"a ledger lock under the snapshots'": func(a *Asset) {
 			a.Policy.LedgerLock = Duration(time.Hour)
+		},
+		"a hold of an hour":   func(a *Asset) { a.Policy.IsolationHold = Duration(time.Hour) },
+		"a hold of two years": func(a *Asset) { a.Policy.IsolationHold = Duration(2 * 365 * 24 * time.Hour) },
+		"an evidence lock shorter than the hold": func(a *Asset) {
+			a.Policy.IsolationHold, a.Policy.EvidenceLock = Duration(30*24*time.Hour), Duration(7*24*time.Hour)
+		},
+		"a ledger lock shorter than the evidence lock": func(a *Asset) {
+			a.Policy.EvidenceLock, a.Policy.LedgerLock = Duration(2*365*24*time.Hour), Duration(365*24*time.Hour)
 		},
 		"a negative keep rule":   func(a *Asset) { a.Policy.KeepDaily = -1 },
 		"a negative margin":      func(a *Asset) { a.Policy.Margin.Snapshots = -1 },

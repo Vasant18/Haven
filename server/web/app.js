@@ -109,12 +109,14 @@ async function showAsset() {
   if (!plan) plan = await call("GET", "/v1/assets/" + enc(name) + "/plans/latest").catch(() => null);
   if (plan && plan.incident && plan.incident.status !== "open" && !rec.steps.length) plan = null;
   state.plan = plan;
+  const dis = a.incident === "open" ? await call("GET", "/v1/assets/" + enc(name) + "/dismissal").catch(() => null) : null;
   const box = document.getElementById("asset");
   box.replaceChildren(...[
     el("div", { class: "head" }, el("h1", {}, a.name), badge(a.verdict), a.incident ? el("span", { class: "badge " + a.incident }, "incident " + a.incident) : null,
       el("span", { class: "muted mono" }, a.host + ":" + a.path)),
     el("p", { class: "muted" }, a.at ? "Newest snapshot " + short(a.snapshot) + ", taken " + when(a.at) + ", score " + a.score + "." : "No snapshot judged yet."),
     a.incident === "open" ? incidentCard(name, plan) : null,
+    dis && !dis.dismissable ? dismissalCard(name, dis) : null,
     plan ? planCard(name, plan) : null,
     rec.steps.length ? recoveryCard(rec.steps) : null,
     a.incident ? reportCard(name) : null,
@@ -132,6 +134,28 @@ function incidentCard(name, plan) {
   return el("div", { class: "card" }, el("h3", {}, "Incident"),
     el("p", { class: "muted" }, "A plan restores nothing. It says what a recovery would restore, file by file, and waits for a person."),
     el("div", { class: "row" }, make), err);
+}
+
+// dismissalCard is for an incident that is a false alarm: it holds nothing back, and it
+// takes the same approvals as a recovery.
+function dismissalCard(name, d) {
+  const code = el("input", { type: "text", placeholder: "the dismissal code", autocomplete: "off", spellcheck: "false", maxlength: "8" });
+  const reason = el("input", { type: "text", placeholder: "why it is a false alarm", autocomplete: "off", maxlength: "500" });
+  const teach = el("input", { type: "checkbox", id: "teach" });
+  teach.checked = true;
+  const err = el("p", { class: "error" });
+  const go = el("button", { class: "danger", onclick: async () => {
+    go.disabled = true;
+    try {
+      await call("POST", "/v1/assets/" + enc(name) + "/dismissal", { code: code.value, reason: reason.value, teach: teach.checked });
+      await showAsset();
+    } catch (e) { err.textContent = e.message; go.disabled = false; }
+  } }, "Dismiss as a false alarm");
+  return el("div", { class: "card" }, el("h3", {}, "A false alarm?"),
+    el("p", { class: "muted" }, "Dismiss it only if you have looked at what fired. " + d.covers + " snapshots are held until " + when(d.hold_until) + " and are let go after that. " + d.approvals.length + " of " + d.needed + " approvals."),
+    el("p", {}, "Dismissal code ", el("span", { class: "code" }, d.code)),
+    d.approvals.length ? el("ul", {}, d.approvals.map((x) => el("li", {}, x.operator + ": " + x.reason))) : null,
+    el("div", { class: "row" }, code, reason, el("label", { for: "teach" }, teach, " the baseline may learn that this is normal"), go), err);
 }
 
 function planCard(name, p) {

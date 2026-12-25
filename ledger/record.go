@@ -51,9 +51,12 @@ const (
 	KindRecovery Kind = "recovery"
 	// KindNote: anything else worth keeping, such as an investigator's account.
 	KindNote Kind = "note"
+	// KindDismissal: a person said an incident was a false alarm; once enough
+	// have, it is dismissed.
+	KindDismissal Kind = "dismissal"
 )
 
-var kinds = []Kind{KindAsset, KindSnapshot, KindReport, KindCanary, KindVerdict, KindIncident, KindIsolation, KindPlan, KindApproval, KindRecovery, KindNote}
+var kinds = []Kind{KindAsset, KindSnapshot, KindReport, KindCanary, KindVerdict, KindIncident, KindIsolation, KindPlan, KindApproval, KindRecovery, KindNote, KindDismissal}
 
 // Known reports whether k is a kind of record the ledger takes.
 func (k Kind) Known() bool { return slices.Contains(kinds, k) }

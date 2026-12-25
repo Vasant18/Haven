@@ -129,16 +129,38 @@ func TestThePageIsServedUnderAStrictPolicy(t *testing.T) {
 // The page, run against this server with a stand-in for a browser's document:
 // signing in, the incident, a plan made and approved with the page's own buttons.
 func TestThePageTakesAPersonThroughAPlan(t *testing.T) {
+	pageFlow(t, "")
+}
+
+// The page's own dismissal button closes an incident that is a false alarm.
+func TestThePageDismissesAFalseAlarm(t *testing.T) {
+	pageFlow(t, "dismiss")
+}
+
+func pageFlow(t *testing.T, mode string) {
 	node, err := exec.LookPath("node")
 	if err != nil {
 		t.Skip("no node to run the page with")
 	}
 	e := newEnv(t)
-	e.attacked(t.TempDir())
+	if mode == "dismiss" {
+		state := t.TempDir()
+		e.honest(state)
+		e.honest(state)
+		e.falseAlarm(state)
+	} else {
+		e.attacked(t.TempDir())
+	}
 	op, _ := AddOperator(e.dir, "alice")
-	out, err := exec.Command(node, "testdata/page.mjs", e.http.URL, op, "web/app.js").CombinedOutput()
+	out, err := exec.Command(node, "testdata/page.mjs", e.http.URL, op, "web/app.js", mode).CombinedOutput()
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)
+	}
+	if mode == "dismiss" {
+		if inc, _ := e.lastIncident(); inc.Outcome != entry.OutcomeDismissed {
+			t.Errorf("the page's dismissal closed nothing: %+v", inc)
+		}
+		return
 	}
 	if e.step() != entry.StepApproved {
 		t.Errorf("the page's approval started nothing: %q", e.step())

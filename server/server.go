@@ -339,6 +339,9 @@ func (s *Server) Run(ctx context.Context) error {
 				if err := s.isolateAll(ctx, t); err != nil {
 					s.cfg.Logf("asset %s: isolation: %v", name, err)
 				}
+				if err := s.holds(ctx, t); err != nil {
+					s.cfg.Logf("asset %s: holds: %v", name, err)
+				}
 			}
 		}
 	}
@@ -358,6 +361,9 @@ func (s *Server) Tick(ctx context.Context) {
 		}
 		if err := s.isolateAll(ctx, t); err != nil {
 			s.cfg.Logf("asset %s: isolation: %v", t.asset.Name, err)
+		}
+		if err := s.holds(ctx, t); err != nil {
+			s.cfg.Logf("asset %s: holds: %v", t.asset.Name, err)
 		}
 		if err := t.ledger.Compact(ctx); err != nil {
 			s.cfg.Logf("asset %s: writing the ledger's segment: %v", t.asset.Name, err)

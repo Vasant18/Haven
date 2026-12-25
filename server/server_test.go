@@ -70,6 +70,11 @@ func newEnv(t *testing.T) *env {
 }
 
 func newEnvWith(t *testing.T, o arktest.Options) *env {
+	return newEnvPolicy(t, o, nil)
+}
+
+// newEnvPolicy is newEnvWith with the asset's policy changed by tweak first.
+func newEnvPolicy(t *testing.T, o arktest.Options, tweak func(*asset.Policy)) *env {
 	t.Helper()
 	e := &env{t: t, c: arktest.New(t, 3, o), dir: filepath.Join(t.TempDir(), "cp"), clock: &clock{now: time.Now()}}
 	must(t, Init(e.dir))
@@ -85,6 +90,9 @@ func newEnvWith(t *testing.T, o arktest.Options) *env {
 	a := asset.Asset{Name: "docs", Host: "laptop", Path: e.tree}
 	a.Policy.Every = asset.Duration(time.Minute)
 	a.Policy.Canaries = 3
+	if tweak != nil {
+		tweak(&a.Policy)
+	}
 	_, err = reg.Put(a)
 	must(t, err)
 	e.open()
@@ -640,7 +648,7 @@ func (e *env) isolations() []entry.Isolation {
 }
 
 // A snapshot judged not clean is isolated: it, and the snapshots before it, are
-// locked for the ledger's lock, and cannot be forgotten.
+// held for the isolation hold, and cannot be forgotten.
 func TestASnapshotNotJudgedCleanIsIsolated(t *testing.T) {
 	e := newEnv(t)
 	state := t.TempDir()
@@ -669,7 +677,7 @@ func TestASnapshotNotJudgedCleanIsIsolated(t *testing.T) {
 	must(t, err)
 	a := e.srv.assets["docs"].asset
 	for _, b := range bs {
-		if b.LockUntil.Before(time.Now().Add(a.Policy.LedgerLock.D() - time.Hour)) {
+		if b.LockUntil.Before(time.Now().Add(a.Policy.IsolationHold.D() - time.Hour)) {
 			t.Errorf("backup %s locked only until %v", b.ID, b.LockUntil)
 		}
 		if err := e.c.Meta.Forget(ctx, b.Set, b.ID); err == nil {

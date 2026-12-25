@@ -149,9 +149,11 @@ type Stats struct {
 }
 
 // Isolation is a ledger.KindIsolation record: a snapshot that was not judged clean,
-// locked as evidence, and the snapshots before it, locked as what a recovery will
-// be taken from, so that retention cannot take either while the incident is
-// handled. An isolated snapshot is never restored but on purpose.
+// held as evidence, and the snapshots before it, held as what a recovery will be
+// taken from, so that retention cannot take either while the incident is handled.
+// A hold is a lock for the asset's isolation hold, renewed before it runs out for
+// as long as the incident is open; a recovery that is cut over extends it to the
+// evidence lock. An isolated snapshot is never restored but on purpose.
 type Isolation struct {
 	// Snapshot is the one the verdict was on, and Verdict what it was.
 	Snapshot chunk.Hash `json:"snapshot"`
@@ -161,12 +163,19 @@ type Isolation struct {
 	// the catalog no longer had.
 	Locked  []chunk.Hash `json:"locked"`
 	Missing []chunk.Hash `json:"missing,omitempty"`
+	// Renewal says the hold was extended while the incident was open; Evidence, that
+	// a recovery was cut over and the snapshots were locked as the evidence of it.
+	// Snapshot is then the incident's first not clean.
+	Renewal  bool `json:"renewal,omitempty"`
+	Evidence bool `json:"evidence,omitempty"`
 }
 
 // Incident is a ledger.KindIncident record: an incident opened, or what is known
 // of it changed. Snapshots are named by id.
 type Incident struct {
 	Status string `json:"status"` // open, or closed
+	// Outcome is how a closed incident ended: recovered or dismissed.
+	Outcome string `json:"outcome,omitempty"`
 	// First and Last are the first and the last verdict not clean in it.
 	First chunk.Hash `json:"first"`
 	Last  chunk.Hash `json:"last"`
@@ -175,6 +184,41 @@ type Incident struct {
 	Onset      chunk.Hash `json:"onset"`
 	CleanPoint chunk.Hash `json:"clean_point,omitzero"`
 	Why        []string   `json:"why"`
+}
+
+// How an incident ends.
+const (
+	OutcomeRecovered = "recovered"
+	OutcomeDismissed = "dismissed"
+)
+
+// Dismissal is a ledger.KindDismissal record. A person, an operator, said the
+// incident was a false alarm. It is bound to the state it was said about: the
+// incident record, the newest snapshot, and the latest plan, so that what was
+// approved is what is dismissed. Once as many distinct operators as the asset's
+// policy asks have said it of the same state, a record with Done set closes the
+// incident.
+type Dismissal struct {
+	// Incident is the incident's onset, IncidentSeq the record of it, Newest the
+	// newest snapshot, Judged the seq of the latest verdict, and Plan the seq of
+	// the latest plan (0 if none): the state the operator was shown.
+	Incident    chunk.Hash `json:"incident"`
+	IncidentSeq int64      `json:"incident_seq"`
+	Newest      chunk.Hash `json:"newest"`
+	Judged      int64      `json:"judged,omitempty"`
+	Plan        int64      `json:"plan,omitempty"`
+	Operator    string     `json:"operator"`
+	Reason      string     `json:"reason"`
+	// Teach says the asset's baseline may learn from the snapshots dismissed: that
+	// this change is normal.
+	Teach bool `json:"teach"`
+	// Done is set on the record that dismissed the incident: Operators are those who
+	// said so, Covered the snapshots not judged clean that it dismissed, and
+	// HoldUntil when the hold on them ends, if it is not renewed.
+	Done      bool         `json:"done,omitempty"`
+	Operators []string     `json:"operators,omitempty"`
+	Covered   []chunk.Hash `json:"covered,omitempty"`
+	HoldUntil time.Time    `json:"hold_until,omitzero"`
 }
 
 // The evidence a plan record keeps: the plan, file by file; the tree it restores;

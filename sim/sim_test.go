@@ -1,6 +1,7 @@
 package sim
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/Vasant18/haven/entry"
@@ -79,5 +80,47 @@ func TestARunIsTheSameForTheSameSeed(t *testing.T) {
 	c, _ := Run(office, &Attacks[0], nil, Options{Seed: 8, Warm: 14, After: 3})
 	if c.Verdicts[3].Snapshot == a.Verdicts[3].Snapshot {
 		t.Error("another seed made the same snapshot")
+	}
+}
+
+// A false alarm is dismissed, and what follows is judged with it dismissed: no
+// incident stays open, the day after is clean, the same change a day on is not
+// infected if the baseline was taught and infected again if not, and a real attack soon after
+// is caught as a new incident that does not include the false alarm.
+func TestAFalseAlarmDismissedLeavesTheNextAttackCaught(t *testing.T) {
+	var attack Attack
+	for _, a := range Attacks {
+		if a.Name == "in-place" {
+			attack = a
+		}
+	}
+	for _, f := range FalseAlarms {
+		for _, teach := range []bool{true, false} {
+			for seed := uint64(1); seed <= 2; seed++ {
+				o, err := RunFalseAlarm(f, attack, teach, Options{Seed: seed})
+				if err != nil {
+					t.Fatal(err)
+				}
+				name := fmt.Sprintf("%s teach=%v seed %d", f.Name, teach, seed)
+				t.Logf("%s: alarm %s on %d files; again %s (%d); attack %s", name, o.First.Verdict, o.First.Stats.RewroteRandom, o.Again.Verdict, o.Again.Stats.RewroteRandom, o.Attack.Verdict)
+				if o.First.Verdict != entry.Infected || !o.Opened {
+					t.Errorf("%s: the false alarm was %s, incident %v: not a false alarm", name, o.First.Verdict, o.Opened)
+				}
+				if !o.Closed || o.Alarms != 0 {
+					t.Errorf("%s: after the dismissal: closed %v, %d alarms in the day", name, o.Closed, o.Alarms)
+				}
+				// The library had grown by half again in the day: what was taught is
+				// the count then, so past one and a half times it, suspect is right.
+				if teach && o.Again.Verdict == entry.Infected {
+					t.Errorf("%s: the change taught as normal was infected again: %+v", name, o.Again.Findings)
+				}
+				if !teach && o.Again.Verdict != entry.Infected {
+					t.Errorf("%s: the change not taught was %s again", name, o.Again.Verdict)
+				}
+				if o.Attack.Verdict != entry.Infected || !o.AttackIsNew || o.AttackOnset != 0 {
+					t.Errorf("%s: the attack after it: %s, new %v, onset %d", name, o.Attack.Verdict, o.AttackIsNew, o.AttackOnset)
+				}
+			}
+		}
 	}
 }

@@ -4,7 +4,7 @@
 // why, if any of that does not show.
 import { readFileSync } from "node:fs";
 
-const [base, token, script] = process.argv.slice(2);
+const [base, token, script, mode] = process.argv.slice(2);
 
 class Node {
   constructor() { this.children = []; this.listeners = {}; this.attributes = {}; this.parent = null; }
@@ -38,6 +38,7 @@ const document = {
     for (const n of ids.asset.walk()) if (n.tag === "input" && n.type === "text") return n;
     return null;
   },
+  input: (placeholder) => [...ids.asset.walk()].find((n) => n.tag === "input" && n.attributes.placeholder === placeholder),
 };
 const store = {};
 globalThis.document = document;
@@ -61,6 +62,20 @@ if (ids.app.hidden) fail("not signed in: " + ids["signin-error"].textContent);
 const text = ids.asset.textContent;
 if (/null|undefined|NaN|\[object/.test(text)) fail("a value shown as code would show it");
 for (const want of ["docs", "infected", "incident open", "Timeline", "canary"]) if (!text.includes(want)) fail("no " + JSON.stringify(want));
+if (mode === "dismiss") {
+  // A false alarm: the dismissal card is there, and dismissing closes the incident.
+  const dcode = (text.match(/Dismissal code ([a-z2-7]{8})/) || [])[1];
+  if (!dcode) fail("no dismissal code");
+  document.input("the dismissal code").value = dcode;
+  document.input("why it is a false alarm").value = "a tool rewrote a canary";
+  await button("Dismiss as a false alarm").fire("click");
+  await settle();
+  const after = ids.asset.textContent;
+  if (/null|undefined|NaN|\[object/.test(after)) fail("a value shown as code would show it");
+  if (!after.includes("incident dismissed") || button("Dismiss as a false alarm")) fail("the dismissal does not show");
+  console.log("ok");
+  process.exit(0);
+}
 const make = button("Plan a recovery") || button("Plan again");
 if (!make) fail("no button to plan with");
 await make.fire("click");
@@ -69,7 +84,7 @@ const shown = ids.asset.textContent;
 const code = (shown.match(/Approval code ([a-z2-7]{8})/) || [])[1];
 if (!code) fail("no approval code");
 for (const want of ["Recovery plan", "notes.txt", "File by file"]) if (!shown.includes(want)) fail("no " + JSON.stringify(want));
-document.querySelector("#asset input[type=text]").value = code;
+document.input("the code above").value = code;
 await button("Approve").fire("click");
 await settle();
 if (/null|undefined|NaN|\[object/.test(ids.asset.textContent)) fail("a value shown as code would show it");

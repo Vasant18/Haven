@@ -357,10 +357,14 @@ func (s *Server) recoveryDone(ctx context.Context, t *tracked, host string, d ag
 			return http.StatusServiceUnavailable, err
 		}
 		if inc, ok := lastIncident(t.ledger); ok && inc.Status == "open" {
-			inc.Status = "closed"
+			inc.Status, inc.Outcome = "closed", entry.OutcomeRecovered
 			inc.Why = append(inc.Why, "recovered by "+rec.ID)
 			if _, _, err := t.ledger.Append(ctx, ledger.KindIncident, inc, nil); err != nil {
 				return http.StatusServiceUnavailable, err
+			}
+			// A failure here is retried by the next tick.
+			if err := s.holds(ctx, t); err != nil {
+				s.cfg.Logf("asset %s: holds: %v", t.asset.Name, err)
 			}
 		}
 		s.mu.Lock()
@@ -405,6 +409,7 @@ func (s *Server) verify(ctx context.Context, t *tracked, rv *recovery, got agent
 	var history []entry.Verdict
 	var canaries []canary.Planted
 	var baseAt time.Time
+	dis := dismissed(t.ledger)
 	for _, r := range t.ledger.Records() {
 		switch r.Kind {
 		case ledger.KindVerdict:
@@ -412,7 +417,7 @@ func (s *Server) verify(ctx context.Context, t *tracked, rv *recovery, got agent
 			if err := r.Decode(&v); err != nil {
 				return rec, nil, err
 			}
-			history = append(history, v)
+			history = append(history, asDismissed(v, dis))
 			if v.Snapshot == p.Base {
 				baseAt = v.At
 			}

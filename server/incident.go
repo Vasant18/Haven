@@ -24,6 +24,7 @@ func history(l *ledger.Ledger) ([]plan.Snapshot, []int64, []canary.Planted, erro
 	var seqs []int64
 	verdicts := map[chunk.Hash]ledger.Record{}
 	var canaries []canary.Planted
+	dis := dismissed(l)
 	for _, r := range l.Records() {
 		switch r.Kind {
 		case ledger.KindVerdict:
@@ -54,6 +55,7 @@ func history(l *ledger.Ledger) ([]plan.Snapshot, []int64, []canary.Planted, erro
 		}
 		var v entry.Verdict
 		vr.Decode(&v)
+		v = asDismissed(v, dis)
 		snaps = append(snaps, plan.Snapshot{ID: sn.ID, At: sn.At, Verdict: v})
 		seqs = append(seqs, vr.Seq)
 	}

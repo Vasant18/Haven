@@ -28,6 +28,9 @@ const (
 	PlanPath     = "/v1/assets/{asset}/plans/{seq}"
 	DecisionPath = "/v1/assets/{asset}/plans/{seq}/decision"
 	RecoveryPath = "/v1/assets/{asset}/recovery"
+	// DismissalPath shows where the asset's incident stands for a dismissal (GET),
+	// and takes an operator's word that it is a false alarm (POST).
+	DismissalPath = "/v1/assets/{asset}/dismissal"
 )
 
 // Path fills a path's {asset} and {seq}.
@@ -94,6 +97,33 @@ type Decision struct {
 	Approve bool   `json:"approve"`
 	// Review takes the tree with the files waiting for review.
 	Review bool `json:"with_review,omitempty"`
+}
+
+// Dismissal is where an asset's latest incident stands for a dismissal as a false
+// alarm, and what it takes.
+type Dismissal struct {
+	Incident entry.Incident `json:"incident"`
+	// Code is what an operator gives to say they read this incident as it is now.
+	Code string `json:"code"`
+	// Approvals are the operators who have said so of this state; Needed, how many
+	// dismiss it.
+	Approvals []entry.Dismissal `json:"approvals"`
+	Needed    int               `json:"needed"`
+	// Covers is how many snapshots not judged clean it would cover; HoldUntil is
+	// when the hold on them ends if nothing renews it.
+	Covers    int       `json:"covers"`
+	HoldUntil time.Time `json:"hold_until,omitzero"`
+	// Dismissable is empty if it can be dismissed, and says why not if not.
+	Dismissable string `json:"dismissable,omitempty"`
+}
+
+// Dismiss is an operator's word that an incident is a false alarm.
+type Dismiss struct {
+	Code   string `json:"code"`
+	Reason string `json:"reason"`
+	// Teach lets the baseline learn that what was dismissed is normal. It is on
+	// unless the request says otherwise.
+	Teach *bool `json:"teach,omitempty"`
 }
 
 // Recovery is an asset's latest recovery, step by step.

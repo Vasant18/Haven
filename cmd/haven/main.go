@@ -8,6 +8,8 @@
 //	haven approve ASSET SEQ CODE [-review]
 //	haven refuse ASSET SEQ CODE
 //	haven recovery ASSET
+//	haven dismiss ASSET              the incident, and the code to dismiss it with
+//	haven dismiss ASSET CODE -reason "why" [-teach=false]
 //	haven report ASSET               the incident report, in Markdown
 //
 // The control plane is HAVEN_SERVER (http://127.0.0.1:17800 if unset), and the
@@ -41,6 +43,8 @@ const usage = `usage:
   haven approve ASSET SEQ CODE [-review]
   haven refuse ASSET SEQ CODE
   haven recovery ASSET
+  haven dismiss ASSET              the incident, and the code to dismiss it with
+  haven dismiss ASSET CODE -reason "why" [-teach=false]
   haven report ASSET               the incident report, in Markdown
 `
 
@@ -63,6 +67,8 @@ func main() {
 	n := fs.Int("n", 40, "how many records")
 	all := fs.Bool("all", false, "every file, not only the first 60")
 	review := fs.Bool("review", false, "approve the tree with the files waiting for review")
+	reason := fs.String("reason", "", "why the incident is a false alarm")
+	teach := fs.Bool("teach", true, "let the baseline learn that the change dismissed is normal")
 	args := parse(fs, os.Args[2:])
 	c := client{server: strings.TrimRight(os.Getenv("HAVEN_SERVER"), "/"), token: os.Getenv("HAVEN_OPERATOR_TOKEN"), http: &http.Client{Timeout: 5 * time.Minute}}
 	if c.server == "" {
@@ -118,6 +124,19 @@ func main() {
 	case "recovery":
 		need(1)
 		err = c.recovery(args[0])
+	case "dismiss":
+		switch len(args) {
+		case 1:
+			err = c.dismissal(args[0])
+		case 2:
+			d := api.Dismiss{Code: args[1], Reason: *reason, Teach: teach}
+			var v api.Dismissal
+			if err = c.do("POST", api.Path(api.DismissalPath, url.PathEscape(args[0]), ""), d, &v); err == nil {
+				showDismissal(args[0], v)
+			}
+		default:
+			need(1)
+		}
 	case "report":
 		need(1)
 		err = c.report(args[0])
@@ -256,6 +275,35 @@ func approvals(p api.Plan) int {
 		}
 	}
 	return n
+}
+
+func (c client) dismissal(name string) error {
+	var v api.Dismissal
+	if err := c.do("GET", api.Path(api.DismissalPath, url.PathEscape(name), ""), nil, &v); err != nil {
+		return err
+	}
+	showDismissal(name, v)
+	return nil
+}
+
+func showDismissal(name string, v api.Dismissal) {
+	if v.Code == "" {
+		fmt.Println("no incident")
+		return
+	}
+	fmt.Printf("incident %s on %s %s\n", v.Incident.Status, api.Printable(name), strings.TrimSpace(api.Printable(v.Incident.Outcome)))
+	for _, w := range v.Incident.Why {
+		fmt.Printf("  %s\n", api.Printable(w))
+	}
+	fmt.Printf("  snapshots not judged clean: %d, held until %s unless renewed\n", v.Covers, stamp(v.HoldUntil))
+	for _, a := range v.Approvals {
+		fmt.Printf("  %s says it is a false alarm: %s\n", api.Printable(a.Operator), api.Printable(a.Reason))
+	}
+	if v.Dismissable != "" {
+		fmt.Printf("  it cannot be dismissed: %s\n", api.Printable(v.Dismissable))
+		return
+	}
+	fmt.Printf("  dismiss with: haven dismiss %s %s -reason \"why\"   (%d of %d approvals)\n", api.Printable(name), v.Code, len(v.Approvals), v.Needed)
 }
 
 func (c client) recovery(name string) error {

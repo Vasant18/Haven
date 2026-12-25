@@ -24,6 +24,8 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+api.PlanPath, s.reader(s.showPlan))
 	mux.HandleFunc("POST "+api.DecisionPath, s.operatorOnly(s.decide))
 	mux.HandleFunc("GET "+api.RecoveryPath, s.reader(s.showRecovery))
+	mux.HandleFunc("GET "+api.DismissalPath, s.reader(s.showDismissal))
+	mux.HandleFunc("POST "+api.DismissalPath, s.operatorOnly(s.dismiss))
 	s.investigation(mux)
 }
 
@@ -82,6 +84,9 @@ func (s *Server) listAssets(w http.ResponseWriter, r *http.Request, _, _ string)
 				var i entry.Incident
 				if rec.Decode(&i) == nil {
 					a.Incident = i.Status
+					if i.Outcome == entry.OutcomeDismissed {
+						a.Incident = entry.OutcomeDismissed
+					}
 				}
 			case ledger.KindRecovery:
 				var rv entry.Recovery
@@ -162,7 +167,14 @@ func event(r ledger.Record) api.Event {
 		var b entry.Isolation
 		if r.Decode(&b) == nil {
 			e.Snapshot = b.Snapshot
-			e.Says = fmt.Sprintf("isolated: %d snapshots locked until %s", len(b.Locked), b.Until.Format(time.DateOnly))
+			switch {
+			case b.Renewal:
+				e.Says = fmt.Sprintf("hold renewed: %d snapshots locked until %s", len(b.Locked), b.Until.Format(time.DateOnly))
+			case b.Evidence:
+				e.Says = fmt.Sprintf("kept as evidence: %d snapshots locked until %s", len(b.Locked), b.Until.Format(time.DateOnly))
+			default:
+				e.Says = fmt.Sprintf("isolated: %d snapshots held until %s", len(b.Locked), b.Until.Format(time.DateOnly))
+			}
 		}
 	case ledger.KindIncident:
 		var b entry.Incident
@@ -170,6 +182,16 @@ func event(r ledger.Record) api.Event {
 			e.Snapshot = b.Onset
 			e.Says = "incident " + b.Status
 			e.Details = b.Why
+		}
+	case ledger.KindDismissal:
+		var b entry.Dismissal
+		if r.Decode(&b) == nil {
+			e.Snapshot = b.Incident
+			if b.Done {
+				e.Says = fmt.Sprintf("incident dismissed as a false alarm by %s: %s", strings.Join(b.Operators, ", "), b.Reason)
+			} else {
+				e.Says = fmt.Sprintf("%s says the incident is a false alarm: %s", b.Operator, b.Reason)
+			}
 		}
 	case ledger.KindPlan:
 		var b entry.Plan

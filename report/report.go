@@ -150,7 +150,7 @@ func Write(in Input) string {
 		until = later(until, i.Until)
 	}
 	if len(locked) > 0 {
-		p("\n%d snapshots were isolated, locked against being forgotten until %s, as evidence and as what a recovery is taken from.\n", len(locked), until.Format(time.DateOnly))
+		p("\n%d snapshots were isolated, locked against being forgotten until %s (the hold is renewed while the incident is open), as evidence and as what a recovery is taken from.\n", len(locked), until.Format(time.DateOnly))
 	}
 
 	if planRec != nil {
@@ -267,6 +267,8 @@ func standing(inc *entry.Incident, p *entry.Plan, decisions []entry.Approval, st
 		}
 	}
 	switch {
+	case inc.Outcome == entry.OutcomeDismissed:
+		return "The incident was dismissed as a false alarm; its hold is no longer renewed."
 	case inc.Status != "open":
 		return "The incident is " + text(inc.Status) + "."
 	case p == nil:

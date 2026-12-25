@@ -47,6 +47,7 @@ func (s *Server) nextAnalysis(t *tracked) (analysisJob, bool, error) {
 	var job analysisJob
 	judged := map[chunk.Hash]bool{}
 	var history []entry.Verdict
+	dis := dismissed(t.ledger)
 	for _, r := range t.ledger.Records() {
 		if r.Kind == ledger.KindVerdict {
 			var v entry.Verdict
@@ -54,7 +55,7 @@ func (s *Server) nextAnalysis(t *tracked) (analysisJob, bool, error) {
 				return job, false, err
 			}
 			judged[v.Snapshot] = true
-			history = append(history, v)
+			history = append(history, asDismissed(v, dis))
 		}
 	}
 	var prev *entry.Snapshot
