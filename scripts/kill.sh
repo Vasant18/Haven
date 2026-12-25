@@ -4,8 +4,8 @@
 # agent in the middle of a snapshot. After each, the target is the old tree or
 # the new one, never something between, and the recovery carries on from where
 # the ledger says it got to. A tree of about 120 MB, so the clean room takes long
-# enough to be killed in. Takes about four minutes. Needs ARK beside this
-# repository (../ark).
+# enough to be killed in. Takes about four minutes. Builds ARK, at the version
+# go.mod names.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 work=$(mktemp -d)
@@ -19,7 +19,8 @@ ok() { echo "  ok: $*"; }
 fail() { echo "  FAIL: $*"; tail -5 "$work"/*.log; exit 1; }
 
 go build -o "$work/bin/" ./cmd/...
-(cd ../ark && go build -o "$work/bin/" ./cmd/...)
+ark_version=$(go list -m -f '{{.Version}}' github.com/Vasant18/ark)
+GOBIN="$work/bin" go install "github.com/Vasant18/ark/cmd/ark@$ark_version" "github.com/Vasant18/ark/cmd/arknode@$ark_version"
 export ARK_TOKEN=haven-kill-token-0123456789abcd
 export ARK_PUT_TOKENS=haven-kill-put-token-0123456
 port() { echo $((17810 + $1)); }

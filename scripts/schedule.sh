@@ -7,7 +7,7 @@
 # it the same as the tree; the control plane, restarted, reads the same ledger; a
 # canary encrypted on the host makes the next snapshot infected, isolated, and
 # the start of an incident with a clean point. Takes about two
-# and a half minutes. Needs ARK beside this repository (../ark).
+# and a half minutes. Builds ARK, at the version go.mod names.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 work=$(mktemp -d)
@@ -21,7 +21,8 @@ ok() { echo "  ok: $*"; }
 fail() { echo "  FAIL: $*"; tail -5 "$work"/*.log; exit 1; }
 
 go build -o "$work/bin/" ./cmd/...
-(cd ../ark && go build -o "$work/bin/" ./cmd/...)
+ark_version=$(go list -m -f '{{.Version}}' github.com/Vasant18/ark)
+GOBIN="$work/bin" go install "github.com/Vasant18/ark/cmd/ark@$ark_version" "github.com/Vasant18/ark/cmd/arknode@$ark_version"
 export ARK_TOKEN=haven-schedule-token-0123456789
 export ARK_PUT_TOKENS=haven-schedule-put-token-0123
 port() { echo $((17810 + $1)); }
