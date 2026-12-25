@@ -8,6 +8,9 @@
   service only the ARK credentials it needs. `examples/demo-isolation.sh` (`make
   demo-check`) shows that the agent container cannot read the other tokens or the
   signing key, and that its token is refused as an operator's.
+- The demo no longer shares every ARK node's private keys with every node: each node
+  gets only its own Raft and heartbeat keys, in its own volume, and the nodes and the
+  join step share a volume that holds public keys only. The same script checks it.
 
 ## v0.1.0
 

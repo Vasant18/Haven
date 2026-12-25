@@ -15,7 +15,10 @@ version `go.mod` names (the first run needs the network, or ARK in the module ca
 | `docker compose up` (the demo), and `examples/demo-isolation.sh` against it | `127.0.0.1:18060` the control plane; `18061` to `18063` three ARK nodes | until `docker compose down -v` |
 | `haven-server run` by hand | `127.0.0.1:17800` unless `-listen` says otherwise | until stopped |
 
-Haven's scripts keep to 17800 to 17899 and its Docker demo to 18060 to 18069. Before a script, check its ports are free:
+Haven's scripts keep to 17800 to 17899 and its Docker demo to 18060 to 18069. In the demo each
+ARK node's two private keys are in a volume of its own (`node1-keys`, `node2-keys`,
+`node3-keys`), mounted into that node only; the nodes and the step that adds them share
+a `pub` volume of public keys. Before a script, check its ports are free:
 
 ```
 for p in 17800 17811 17812 17813; do lsof -nP -iTCP:$p -sTCP:LISTEN; done

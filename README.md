@@ -143,8 +143,8 @@ tokens in the Compose file are public: never use them for anything real.
 
 The agent container stands in for a protected host that an attacker may own, so it holds
 its own token and nothing else; the operator's and reader's tokens, ARK's token and the
-signing key live in other containers. `examples/demo-isolation.sh` checks five things, the
-last being that the agent's token is refused as an operator's:
+signing key live in other containers, and each ARK node holds only its own private keys.
+`examples/demo-isolation.sh` checks all of it, for example that the agent's token is refused:
 
 ```
   ok: the operator's and reader's token file does not exist in the agent container

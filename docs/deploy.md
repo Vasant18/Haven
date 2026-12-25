@@ -6,7 +6,8 @@ cluster that holds the backups, one control plane (`haven-server`), and an agent
 how to install it, and a worked set-up for a small company. To try it first on one
 machine, use the Docker demo in the [README](../README.md#quick-start). It follows
 the layout below: the agent's token is on the agent's side, the operator's and reader's
-tokens and ARK's cluster token are not.
+tokens and ARK's cluster token are not, and each ARK node makes and keeps its own private
+keys, so only public keys are ever shared.
 
 ## What runs where
 
