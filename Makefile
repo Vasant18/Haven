@@ -4,6 +4,7 @@
 #   make dist      release tarballs and SHA256SUMS for linux and darwin, in dist/
 #   make docker    the image, as haven:$(VERSION)
 #   make demo      ARK, the control plane and an agent on one machine (docker compose)
+#   make demo-check  show that the demo's agent container holds only its own token
 
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 COMMIT  ?= $(shell git rev-parse --short=12 HEAD 2>/dev/null)
@@ -13,7 +14,7 @@ LDFLAGS  = -s -w -X $(PKG).Version=$(VERSION) -X $(PKG).Commit=$(COMMIT) -X $(PK
 CMDS     = ./cmd/haven ./cmd/haven-server ./cmd/haven-agent ./cmd/haven-mcp ./cmd/haven-sim
 PLATFORMS = linux/amd64 linux/arm64 darwin/amd64 darwin/arm64
 
-.PHONY: build vet test dist docker demo clean
+.PHONY: build vet test dist docker demo demo-check clean
 
 build:
 	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/ $(CMDS)
@@ -41,6 +42,9 @@ docker:
 
 demo:
 	docker compose up -d --build
+
+demo-check:
+	sh examples/demo-isolation.sh
 
 clean:
 	rm -rf bin dist

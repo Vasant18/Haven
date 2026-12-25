@@ -6,8 +6,20 @@
 #   docker compose run --rm haven assets
 #   docker compose run --rm work              # pretend office work, in the data volume
 #   docker compose run --rm attack            # pretend ransomware, in the data volume
+#   sh examples/demo-isolation.sh             # the agent container holds only its own token
 #
 # The demo tokens below are public: never use them for anything real.
+#
+# Who sees which credential, as in a real deployment. The agent container is the
+# protected host, which an attacker may own, so it gets its own token and nothing
+# else: no operator or reader token, no ARK token, no signing key.
+#
+#   agent-token   the agent's token                  setup writes it, haven-agent reads it
+#   tokens        the operator's and reader's tokens setup writes them, the haven command reads them
+#   cp            the control plane's directory      setup and haven-server (it holds the signing key)
+#   keys          ARK's node keys                    init, the ARK nodes and join
+#
+# Each service names the environment it needs; none inherits the ARK tokens.
 
 x-haven: &haven
   build:
@@ -15,17 +27,19 @@ x-haven: &haven
     args:
       VERSION: ${VERSION:-dev}
   image: haven:demo
-  environment: &env
-    ARK_TOKEN: ${ARK_TOKEN:-demo-ark-token-change-me-0123456789}
-    ARK_PUT_TOKENS: ${ARK_PUT_TOKEN:-demo-ark-put-token-change-me-0123}
-    ARK_PUT_TOKEN: ${ARK_PUT_TOKEN:-demo-ark-put-token-change-me-0123}
-    ARK_META: http://node1:7600,http://node2:7600,http://node3:7600
-    PEERS: 1=http://node1:7600,2=http://node2:7600,3=http://node3:7600
+
+x-cluster: &cluster
+  ARK_TOKEN: ${ARK_TOKEN:-demo-ark-token-change-me-0123456789}
+  ARK_META: http://node1:7600,http://node2:7600,http://node3:7600
 
 x-node: &node
   <<: *haven
   restart: unless-stopped
   entrypoint: ["sh", "-ec"]
+  environment: &nodeenv
+    <<: *cluster
+    ARK_PUT_TOKENS: ${ARK_PUT_TOKEN:-demo-ark-put-token-change-me-0123}
+    PEERS: 1=http://node1:7600,2=http://node2:7600,3=http://node3:7600
   depends_on:
     init:
       condition: service_completed_successfully
@@ -95,6 +109,7 @@ services:
   join:
     <<: *haven
     restart: "no"
+    environment: *cluster
     entrypoint: ["sh", "-ec"]
     command:
       - |
@@ -111,7 +126,8 @@ services:
     volumes: [keys:/keys:ro]
 
   # Sets Haven up once: its keys, one host, one operator, one reader, and the
-  # asset to protect. The tokens it prints are kept for the other services.
+  # asset to protect. It writes the agent's token to one volume and the operator's
+  # and reader's tokens to another, each file readable only by its owner.
   setup:
     <<: *haven
     user: root
@@ -120,16 +136,20 @@ services:
     command:
       - |
         [ -f /tokens/env ] && exit 0
+        umask 077
         haven-server init -dir /var/lib/haven >/dev/null
         agent=$$(haven-server host add -dir /var/lib/haven fileserver)
         operator=$$(haven-server operator add -dir /var/lib/haven alice)
         reader=$$(haven-server reader add -dir /var/lib/haven investigator)
         haven-server asset put -dir /var/lib/haven /asset.json >/dev/null
-        printf 'HAVEN_AGENT_TOKEN=%s\nHAVEN_OPERATOR_TOKEN=%s\nHAVEN_READ_TOKEN=%s\n' "$$agent" "$$operator" "$$reader" > /tokens/env.tmp
+        printf 'HAVEN_AGENT_TOKEN=%s\n' "$$agent" > /agent-token/env
+        printf 'HAVEN_OPERATOR_TOKEN=%s\nHAVEN_READ_TOKEN=%s\n' "$$operator" "$$reader" > /tokens/env.tmp
+        chown 10001 /agent-token/env /tokens/env.tmp
         mv /tokens/env.tmp /tokens/env
         chown -R 10001 /var/lib/haven
     volumes:
       - cp:/var/lib/haven
+      - agent-token:/agent-token
       - tokens:/tokens
       - ./examples/asset.json:/asset.json:ro
 
@@ -147,9 +167,14 @@ services:
       - data:/data
       - ./examples/sample:/sample:ro
 
+  # The control plane holds ARK's cluster token and the signing key. The people's
+  # tokens are not here: it keeps only their hashes, in its directory.
   haven-server:
     <<: *haven
     restart: unless-stopped
+    environment:
+      <<: *cluster
+      ARK_PUT_TOKEN: ${ARK_PUT_TOKEN:-demo-ark-put-token-change-me-0123}
     command: ["run", "-dir", "/var/lib/haven", "-listen", "0.0.0.0:17800", "-poll", "2s"]
     depends_on:
       join: {condition: service_completed_successfully}
@@ -163,25 +188,26 @@ services:
       - cp:/var/lib/haven
     ports: ["127.0.0.1:18060:17800"]
 
-  # The agent is on the file server. It holds one token, its own, and nothing of ARK's.
+  # The agent is the protected host, which an attacker may own. It sees its own
+  # token (read-only) and the data it protects, and nothing else: no operator or
+  # reader token, no ARK token, no signing key, no ARK node key.
   haven-agent:
     <<: *haven
     restart: unless-stopped
-    environment: {}
-    entrypoint: ["sh", "-c", "set -a; . /tokens/env; set +a; export HAVEN_TOKEN=$$HAVEN_AGENT_TOKEN; unset HAVEN_OPERATOR_TOKEN HAVEN_READ_TOKEN HAVEN_AGENT_TOKEN; exec haven-agent -server http://haven-server:17800 -host fileserver -state /var/lib/haven-agent \"$$@\"", "haven-agent"]
+    entrypoint: ["sh", "-c", "set -a; . /agent-token/env; set +a; export HAVEN_TOKEN=$$HAVEN_AGENT_TOKEN; unset HAVEN_AGENT_TOKEN; exec haven-agent -server http://haven-server:17800 -host fileserver -state /var/lib/haven-agent \"$$@\"", "haven-agent"]
     depends_on:
       haven-server: {condition: service_healthy}
       seed: {condition: service_completed_successfully}
     volumes:
-      - tokens:/tokens:ro
+      - agent-token:/agent-token:ro
       - data:/data
       - agent:/var/lib/haven-agent
 
   # A person's command line:  docker compose run --rm haven assets
+  # It is the operator's laptop, so it holds the operator's token.
   haven:
     <<: *haven
     profiles: ["tools"]
-    environment: {}
     entrypoint: ["sh", "-c", "set -a; . /tokens/env; set +a; export HAVEN_SERVER=http://haven-server:17800; exec haven \"$$@\"", "haven"]
     depends_on:
       haven-server: {condition: service_healthy}
@@ -193,7 +219,6 @@ services:
     <<: *haven
     profiles: ["tools"]
     user: "10001"
-    environment: {}
     entrypoint: ["sh", "/work.sh", "/data/docs"]
     volumes:
       - data:/data
@@ -204,7 +229,6 @@ services:
     <<: *haven
     profiles: ["tools"]
     user: "10001"
-    environment: {}
     entrypoint: ["sh", "/attack.sh", "/data/docs"]
     volumes:
       - data:/data
@@ -214,6 +238,7 @@ services:
   ark:
     <<: *haven
     profiles: ["tools"]
+    environment: *cluster
     entrypoint: ["ark"]
     depends_on:
       join: {condition: service_completed_successfully}
@@ -224,6 +249,7 @@ volumes:
   node2:
   node3:
   cp:
+  agent-token:
   tokens:
   data:
   agent:
