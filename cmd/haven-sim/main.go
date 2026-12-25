@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Vasant18/haven/asset"
+	"github.com/Vasant18/haven/internal/buildinfo"
 	"github.com/Vasant18/haven/sim"
 )
 
@@ -23,7 +24,12 @@ func main() {
 	noise := flag.String("noise", "", "only this noise (and no attack)")
 	sens := flag.String("sensitivity", "normal", "low, normal or high")
 	list := flag.Bool("list", false, "list the workloads, attacks and noises, and exit")
+	version := flag.Bool("version", false, "print the version and exit")
 	flag.Parse()
+	if *version {
+		fmt.Println(buildinfo.String("haven-sim"))
+		return
+	}
 	if *list {
 		for _, p := range sim.Profiles {
 			fmt.Printf("profile  %-18s %s\n", p.Name, p.Says)

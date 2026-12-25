@@ -14,12 +14,14 @@ package main
 import (
 	"context"
 	"flag"
+	"fmt"
 	"log"
 	"os"
 	"os/signal"
 	"syscall"
 
 	"github.com/Vasant18/haven/agent"
+	"github.com/Vasant18/haven/internal/buildinfo"
 )
 
 func main() {
@@ -30,7 +32,12 @@ func main() {
 	state := flag.String("state", "", "the agent's own directory, for its stat cache")
 	full := flag.Int("full-every", 24, "read every file every this many snapshots")
 	scanner := flag.String("scanner", "", "a program run over every clean room, which must exit 0")
+	version := flag.Bool("version", false, "print the version and exit")
 	flag.Parse()
+	if *version {
+		fmt.Println(buildinfo.String("haven-agent"))
+		return
+	}
 	token := os.Getenv("HAVEN_TOKEN")
 	switch {
 	case *host == "" || *state == "":

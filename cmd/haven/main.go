@@ -30,6 +30,7 @@ import (
 	"time"
 
 	"github.com/Vasant18/haven/api"
+	"github.com/Vasant18/haven/internal/buildinfo"
 )
 
 const usage = `usage:
@@ -52,6 +53,10 @@ func main() {
 	if len(os.Args) < 2 {
 		fmt.Fprint(os.Stderr, usage)
 		os.Exit(2)
+	}
+	if v := os.Args[1]; v == "-version" || v == "--version" || v == "version" {
+		fmt.Println(buildinfo.String("haven"))
+		return
 	}
 	cmd := os.Args[1]
 	fs := flag.NewFlagSet(cmd, flag.ExitOnError)

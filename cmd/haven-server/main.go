@@ -34,6 +34,7 @@ import (
 
 	"github.com/Vasant18/haven/asset"
 	"github.com/Vasant18/haven/cluster"
+	"github.com/Vasant18/haven/internal/buildinfo"
 	"github.com/Vasant18/haven/ledger"
 	"github.com/Vasant18/haven/server"
 )
@@ -55,6 +56,10 @@ func main() {
 	if len(os.Args) < 2 {
 		fmt.Fprint(os.Stderr, usage)
 		os.Exit(2)
+	}
+	if v := os.Args[1]; v == "-version" || v == "--version" || v == "version" {
+		fmt.Println(buildinfo.String("haven-server"))
+		return
 	}
 	args := os.Args[1:]
 	cmd := args[0]
