@@ -3,7 +3,8 @@
 # token and nothing else. The agent container stands in for a protected host that
 # an attacker may own: it must not be able to read the operator's or reader's
 # token, ARK's cluster token or the control plane's signing key, nor approve a
-# recovery with the token it does hold.
+# recovery with the token it does hold. It also shows that each ARK node holds only
+# its own private keys, so a compromised node cannot sign as a neighbour.
 #
 #   docker compose up -d --build
 #   sh examples/demo-isolation.sh
@@ -36,5 +37,22 @@ out=$(agent "$as_operator assets"); rc=$?
 out=$(agent "$as_operator approve docs 1 abcd1234"); rc=$?
 { [ $rc -ne 0 ] && printf '%s' "$out" | grep -q "operator's token"; } || fail "the agent's token approved a recovery: $out"
 ok "the agent's token is refused as an operator's: it cannot read the assets or approve a recovery"
+
+keys_in() { docker compose exec -T "$1" sh -c "find / -name '*.key' -not -path '/proc/*' 2>/dev/null | sort"; }
+[ -z "$(keys_in haven-agent)" ] || fail "the agent container holds a key file: $(keys_in haven-agent)"
+ok "the agent container holds no key file of any kind"
+
+for n in node1 node2 node3; do
+  [ "$(keys_in $n)" = "/keys/node.key
+/keys/raft.key" ] || fail "$n holds key files other than its own two: $(keys_in $n)"
+  docker compose exec -T $n sh -c 'test "$(ls -A /pub)" = env && ! grep -qF "$(cat /keys/raft.key)" /pub/env && ! grep -qF "$(cat /keys/node.key)" /pub/env' ||
+    fail "$n: the shared public volume holds more than public values"
+done
+ok "each ARK node holds only its own two private keys; the shared volume has public values only"
+
+named=$(docker inspect -f '{{range .Mounts}}{{.Name}}
+{{end}}' "$(docker compose ps -a -q join)" | grep -v -E '^([0-9a-f]{64})?$')
+case "$named" in *_pub) [ "$(echo "$named" | wc -l)" -eq 1 ] || fail "join mounts more than the public volume: $named" ;; *) fail "join mounts more than the public volume: $named" ;; esac
+ok "the step that adds the nodes mounts the public volume and nothing else"
 
 echo "all checks passed"
