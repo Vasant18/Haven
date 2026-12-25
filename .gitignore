@@ -1,2 +1,6 @@
 __pycache__/
 *.log
+go.work
+go.work.sum
+/dist/
+/bin/
