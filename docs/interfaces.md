@@ -15,6 +15,8 @@ every one of them, and an operator's is refused by the agents' API.
 | `GET /v1/assets/{asset}/plans/{seq}` | a plan (`latest` for the newest): what it costs, file by file what it does and why, its approval code, the decisions on it, how many approvals it needs, and whether it can be decided on |
 | `POST /v1/assets/{asset}/plans/{seq}/decision` | `{"code": "…", "approve": true, "with_review": false}`: a decision on it |
 | `GET /v1/assets/{asset}/recovery` | the latest recovery, step by step |
+| `GET /v1/assets/{asset}/dismissal` | where the asset's latest incident stands for a dismissal as a false alarm: the incident, its code, the approvals given of this state, how many it needs, how many snapshots it would cover, when their hold ends, and why it cannot be dismissed if it cannot (a reader's token may read it) |
+| `POST /v1/assets/{asset}/dismissal` | `{"code": "…", "reason": "…", "teach": true}`: one operator's word that it is a false alarm. The last approval needed closes the incident. Operators only: a reader's or a host's token is refused with 401 |
 | `GET /v1/assets/{asset}/report` | the incident report, in Markdown |
 
 What an investigator reads (snapshots, findings, changes, a file's history, a
@@ -25,7 +27,7 @@ account; only an operator's makes a plan or decides on one.
 The types are in package `api`. Failures are `{"error": "…"}` with a status that
 says which kind: 401 for a token that is no operator's, 404 for an asset or plan
 that is not, 409 for a decision the plan refuses (a wrong code, a stale plan, a
-second decision by the same person).
+second decision by the same person, a dismissal of an incident that is not open or has a recovery under way).
 
 ## The haven command
 
@@ -38,6 +40,8 @@ haven show docs [SEQ] [-all]
 haven approve docs SEQ CODE [-review]
 haven refuse docs SEQ CODE
 haven recovery docs
+haven dismiss docs                       # the incident, its hold and the code to dismiss it with
+haven dismiss docs CODE -reason "why" [-teach=false]
 ```
 
 Everything it prints from the ledger, file names first of all, is printed as
@@ -52,7 +56,9 @@ session storage, sent as a bearer token, never as a cookie, so another site cann
 make the browser act on it). It shows the assets; an asset's newest verdict, its
 incident and its timeline; a button to plan a recovery; the plan's cost, its code
 and its files with a filter by what is done to each; the approve and refuse
-buttons, which take the code; and the recovery's steps. It draws itself again
+buttons, which take the code; for an open incident, a card to dismiss it as a false
+alarm (its code, a reason, whether the baseline may learn from it); and the
+recovery's steps. It draws itself again
 every five seconds, but not while a code is being typed.
 
 It is one HTML file, one stylesheet and one script, with no build step and

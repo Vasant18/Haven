@@ -60,9 +60,11 @@ by default, 4 in the demo below), and a clean verdict, "while learning" the fold
 change. [docs/deploy.md](docs/deploy.md) has a whole set-up for a 50-person company.
 
 **Day 30: live with it.** A check script exits non-zero on a suspect verdict or an open
-incident, for cron or your monitoring. Once a few weeks of verdicts have shown what is
-normal, tune an asset's `sensitivity`. Once a quarter, run a restore drill on a throwaway
-asset so the first real recovery is not the first ([docs/operate.md](docs/operate.md)).
+incident, for cron or your monitoring. Tune an asset's `sensitivity` once a few weeks of
+verdicts have shown what is normal. A false alarm, say an editor that re-exported a whole
+photo library, is dismissed with `haven dismiss` and a reason; its snapshots are held 14
+days, not three years. Once a quarter, run a restore drill on a throwaway asset so the first
+real recovery is not the first ([docs/operate.md](docs/operate.md)).
 
 **The bad day.** Ransomware encrypts two documents and one canary and drops a note.
 Within one snapshot:
@@ -75,7 +77,7 @@ $ haven timeline docs
    14  2026-12-25 06:47:33  verdict    judged infected, score 100
                             - canary (100 points): 1 of the canaries changed, moved or gone
                             - encrypt-in-place (43 points): 3 files rewritten with contents that are random
-   15  2026-12-25 06:47:33  isolation  isolated: 4 snapshots locked until 2029-12-24
+   15  2026-12-25 06:47:33  isolation  isolated: 4 snapshots held until 2027-01-08
    16  2026-12-25 06:47:33  incident   incident open
                             - the clean point is snapshot 1, the newest judged clean at least the margin (2 snapshots) before the onset
 ```
@@ -123,7 +125,6 @@ waiting for the one-minute snapshots.
 git clone https://github.com/Vasant18/Haven && cd Haven
 export COMPOSE_PROGRESS=quiet
 docker compose up -d --build            # about a minute the first time
-
 docker compose run --rm haven assets    # clean, after the first snapshot (about half a minute)
 sh examples/demo-isolation.sh           # the agent container holds only its own token
 docker compose run --rm work            # pretend office work...
@@ -151,7 +152,6 @@ signing key live in other containers, and each ARK node holds only its own priva
   ok: the agent's token is refused as an operator's: it cannot read the assets or approve a recovery
 ```
 
-To run Haven for real, see [Running it for real](#running-it-for-real).
 ## How it works
 
 ### A snapshot, from the agent to a verdict
@@ -183,8 +183,9 @@ that fired a rule. Every rule and its limits are in [docs/analyzer.md](docs/anal
 ![An incident, from the first bad snapshot to a cutover](docs/diagrams/haven-incident.png)
 
 The moment a verdict is not clean, the control plane **isolates** it: the snapshot and the
-48 before it are locked in ARK for three years, so retention cannot take what a recovery
-needs. It then walks back to the **onset**, where the attack began even if it did not show
+48 before it are held in ARK for a short hold (14 days), which Haven renews while the
+incident is open, so retention cannot take what a recovery needs. A recovery keeps them a
+year as evidence; a dismissal lets the hold lapse. It then walks back to the **onset**, where the attack began even if it did not show
 until later, and takes the **clean point**: the newest snapshot judged clean at least a
 margin earlier. The **plan** starts there and adds every later version of every file
 whose chunks the evidence vouches for. New photos, archives and programs wait for a
@@ -216,10 +217,11 @@ give an account.
 | Detection rules scored against each asset's own history | ready |
 | Isolation, onset, clean point and a hybrid plan that keeps honest work | ready |
 | Approval by one to five operators; clean room, verify, cutover that survives a kill | ready |
+| A renewable isolation hold; dismissing a false alarm, with the same approvals | ready |
 | Signed, hash-chained ledger in locked ARK sets | ready |
 | `haven` command, a web page, `haven-sim` evaluation | ready |
 | Investigator over MCP (`haven-mcp`) and an incident report | early: tested with a scripted client, not a real model |
-| Alerts, metrics, dismissing a false alarm, TLS, per-asset roles, a standby ([roadmap](docs/roadmap.md)) | planned |
+| Alerts, metrics, TLS, per-asset roles, a standby ([roadmap](docs/roadmap.md)) | planned |
 
 ## Configuration
 
@@ -235,7 +237,8 @@ limits, is in [docs/configure.md](docs/configure.md).
 |---|---|---|
 | `every` | `1h` | Time between snapshots (at least `1m`) |
 | `lock` | `720h` | How long a snapshot is locked against being forgotten |
-| `approvals` | 1 | How many different operators must approve a recovery (1 to 5) |
+| `approvals` | 1 | How many different operators must approve a recovery or a dismissal (1 to 5) |
+| `isolation_hold` | `336h` | How long an incident's snapshots are held; renewed while it is open (`24h` to `8760h`) |
 | `sensitivity` | `normal` | `low`, `normal` or `high`: how readily the rules fire |
 | `canaries` | 8 | Decoy files planted and watched |
 | `margin` | 2 snapshots | How far before the onset the clean point is taken |
@@ -255,8 +258,7 @@ limits, is in [docs/configure.md](docs/configure.md).
   is not in ARK ([docs/operate.md](docs/operate.md#backing-up-the-control-plane)).
 - **Watch it:** `examples/check.sh` for cron, `GET /v1/health`, `haven assets`.
 
-Step by step, with systemd units and a worked set-up: [docs/deploy.md](docs/deploy.md).
-Day-to-day, the bad day, a restore drill and common problems: [docs/operate.md](docs/operate.md).
+Set-up with systemd units: [docs/deploy.md](docs/deploy.md). Day-to-day, the bad day, a restore drill: [docs/operate.md](docs/operate.md).
 
 ## Security model
 
@@ -269,15 +271,14 @@ the control plane were killed mid-upload, mid-clean-room and mid-recovery.
 
 **Not covered, stated plainly:**
 
-- Traffic is not encrypted: Haven's API and ARK use plain HTTP with bearer tokens. Use a
-  private network, a VPN or a TLS proxy.
-- Haven restores files; it does not clean a machine. Rebuild a host that may still be the
-  attacker's before recovering onto it.
-- A compromised control plane can approve its own plans. Run it on its own host and use
-  two approvers for assets that matter.
+- Traffic is not encrypted: plain HTTP with bearer tokens. Use a private network, a VPN or a TLS proxy.
+- Haven restores files; it does not clean a machine. Rebuild a host that may still be the attacker's.
+- A compromised control plane can approve its own plans: give it its own host and two approvers.
 - A slow, careful attack is caught late, and attacks that encrypt into text or keep photo
   headers are not in the evaluation.
-- An incident closes only by a recovery; a false alarm cannot be dismissed yet.
+- An operator can dismiss a real attack, or teach the baseline an attack's pattern. A
+  dismissal takes a recovery's approvals, from operators' tokens only, and never while a
+  recovery is under way; a canary or a ransom note is never taught. A host cannot dismiss.
 
 [SECURITY.md](SECURITY.md) says how to report a problem.
 
@@ -308,7 +309,6 @@ promise about your files.
   agent for example, running `haven-mcp` with a reader's token.
 - **Your antivirus and monitoring**: `haven-agent -scanner` runs a program of yours over
   every clean room; `examples/check.sh` turns the verdicts into an exit code.
-- Haven uses the same randomness tests as [Rewind](https://github.com/Vasant18/Rewind).
 
 ## Status and support
 

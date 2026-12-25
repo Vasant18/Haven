@@ -11,6 +11,7 @@ version `go.mod` names (the first run needs the network, or ARK in the module ca
 | `go test ./...` | random free loopback ports (Go's `httptest`), an ARK cluster inside the test process | for each test only |
 | `scripts/schedule.sh` | `127.0.0.1:17800` the control plane; `17811` to `17813` three ARK nodes | until the script ends |
 | `scripts/recovery.sh` | the same ports, so not at the same time as `schedule.sh` | until the script ends |
+| `scripts/dismiss.sh` | the same ports, so not at the same time as the others | until the script ends |
 | `scripts/kill.sh` | the same ports again, so on its own | until the script ends |
 | `docker compose up` (the demo), and `examples/demo-isolation.sh` against it | `127.0.0.1:18060` the control plane; `18061` to `18063` three ARK nodes | until `docker compose down -v` |
 | `haven-server run` by hand | `127.0.0.1:17800` unless `-listen` says otherwise | until stopped |
@@ -70,6 +71,12 @@ haven-sim -seeds 3     # every workload, attack and noise: about a minute and a 
   snapshot judged clean and the ledger verified; the web page served under its
   policy; and, before the approval, `haven-mcp` run over stdio with a reader's
   token, reading the report and giving an account. About three minutes.
+- `scripts/dismiss.sh`: the same set-up, through a false alarm: a canary overwritten,
+  judged infected and isolated; `haven dismiss` shows the incident and its code; a
+  reader's token, a host's, a wrong code and no reason are each refused; the dismissal
+  is recorded with who and why and the asset shows `dismissed`; no plan can be made;
+  the next snapshot is clean and opens nothing; a real attack soon after is infected,
+  a new incident, and can be planned; the ledger verifies. About three and a half minutes.
 - `scripts/kill.sh`: the agent killed with SIGKILL in its first snapshot's
   upload and while it writes a recovery's clean room, and the control plane killed
   with the recovery under way; each time the target is the old tree or the new one,

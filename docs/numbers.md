@@ -43,6 +43,7 @@ End to end, with the real binaries:
 |---|---|---|
 | `scripts/schedule.sh` | about 2.2 minutes | the schedule, the ledger, a restore, a restart, a canary encrypted |
 | `scripts/recovery.sh` | about 3 minutes | an attack, an investigator's account, a plan approved, the recovery cut over and the next snapshot clean |
+| `scripts/dismiss.sh` | about 3.3 minutes | a false alarm isolated, refused from a reader, a host, a wrong code and no reason, dismissed, the next snapshot clean, a real attack after it a new incident |
 | `scripts/kill.sh` | about 5.3 minutes | the agent killed in an upload and in a clean room, the control plane killed in a recovery; 113 MB written again, verified and cut over 3 s after the restart |
 
 Most of each script's time is the minute between scheduled snapshots, the

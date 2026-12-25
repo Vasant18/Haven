@@ -18,6 +18,8 @@ absolute path, and a policy.
     "every": "1h0m0s",
     "lock": "720h0m0s",
     "keep_last": 336, "keep_daily": 60, "keep_weekly": 52,
+    "isolation_hold": "336h0m0s",
+    "evidence_lock": "8760h0m0s",
     "ledger_lock": "26280h0m0s",
     "margin": { "snapshots": 2 },
     "canaries": 8,
@@ -33,7 +35,9 @@ absolute path, and a policy.
 | `every` | time between snapshots, at least a minute |
 | `lock` | every snapshot is locked for this long from its commit; at least `every` |
 | `keep_*` | the retention ARK applies once a lock has ended; with none set, everything is kept |
-| `ledger_lock` | each ledger record's lock; at least `lock`, since it is the evidence |
+| `isolation_hold` | how long an incident's snapshots are held, renewed while it is open (a day to a year) |
+| `evidence_lock` | how long the snapshots of an incident recovered from are kept; at least `isolation_hold` |
+| `ledger_lock` | each ledger record's lock; at least `evidence_lock`, since it is the evidence |
 | `margin` | how far before an incident's onset the clean point must be: so many snapshots, and if `time` is set, at least that long too |
 | `canaries` | how many canary files the agent plants (1 to 64) |
 | `sensitivity` | `low`, `normal` or `high`: how readily the detection rules fire against the asset's own baseline |
@@ -41,7 +45,7 @@ absolute path, and a policy.
 | `depends_on` | assets that are recovered before this one |
 
 Unset fields get defaults (`asset.Defaults`): a snapshot an hour, a thirty-day lock,
-two weeks of hourly snapshots and two months of daily ones, a three-year ledger lock,
+two weeks of hourly snapshots and two months of daily ones, a fourteen-day isolation hold, a one-year evidence lock, a three-year ledger lock,
 a margin of two snapshots, eight canaries. A retention rule that is asked for is the
 only one: "keep the last 10" does not quietly gain a daily and a weekly rule.
 
@@ -81,7 +85,7 @@ One ledger per asset. A record is one line of JSON:
 - `at` is in UTC and never earlier than the record before. A clock that went back
   is clamped, not trusted.
 - `kind` is one of `asset`, `snapshot`, `report`, `canary`, `verdict`, `incident`,
-  `isolation`, `plan`, `approval`, `recovery`, `note`. The body is a JSON object
+  `isolation`, `dismissal`, `plan`, `approval`, `recovery`, `note`. The body is a JSON object
   whose shape belongs to the part that writes that kind.
 - `evidence` names, by hash and size, the blobs kept with the record: the samples
   the analyzer measured, an agent's report. Since the line names them by hash, the

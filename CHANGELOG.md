@@ -1,5 +1,26 @@
 # Changelog
 
+## v0.2.0
+
+- An incident can be dismissed. `haven dismiss ASSET` shows the incident, how many
+  snapshots it covers and the code; `haven dismiss ASSET CODE -reason "why"` records
+  an operator's word that it was a false alarm. It takes as many different operators
+  as the asset's `approvals`, from operators' tokens only (a host's or a reader's is
+  refused, and the investigator cannot), is bound to the incident and the state it was
+  shown, and is refused while a recovery is under way or after its cutover. Each
+  approval and the dismissal are signed ledger records. The web page has a card for it,
+  and the API has `GET` and `POST /v1/assets/{asset}/dismissal`.
+- Isolation is a renewable hold instead of a three-year lock. A snapshot judged not
+  clean, and the 48 before it, are held for `isolation_hold` (14 days by default);
+  Haven renews the hold while the incident is open, and a dismissed incident's hold
+  lapses by itself. A recovery gives the snapshots `evidence_lock` (one year) at the
+  cutover. Both are asset policy fields with limits; `ledger_lock` must be at least
+  `evidence_lock`.
+- A dismissed alarm is judged as clean by everything after it, so the same snapshots do
+  not reopen the incident and an attack soon after opens a new one. By default the
+  baseline learns the change as normal (`-teach=false` to not); what a canary, a ransom
+  note or a false report found is never taught.
+
 ## v0.1.1
 
 - The demo no longer gives the agent container the operator and reader tokens. The

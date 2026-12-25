@@ -86,12 +86,65 @@ arrives first, make a new plan.
 
 ### A false alarm
 
-Haven closes an incident only by a recovery. There is no way yet to dismiss one, and
-its 49 isolated snapshots stay locked for the ledger lock. If you are sure it is a
-false alarm, make a plan and read it: for a false alarm it restores nearly the
-present state, with everything later kept. Approving it closes the incident. Then
-raise `sensitivity` to `low`, or `exclude` what caused it, and add it to your
-notes. Dismissal is on the [roadmap](roadmap.md).
+An incident ends in one of two ways: a recovery (above), or a **dismissal**, by
+operators who have looked and say it was a false alarm, say an editor that wrote
+every photo in the library again, or a software install.
+
+1. **Look first.** `haven timeline ASSET` and `haven report ASSET` say what fired and on
+   which files. A changed canary or a ransom note is the strongest sign there is: dismiss
+   it only if you know what touched it (a backup tool, a clean-up script). If you are
+   not sure, make a plan and read what it would change.
+2. **See where it stands.** `haven dismiss ASSET` prints the incident, how many
+   snapshots it would cover, when their hold ends, who has said so already, and the
+   code to dismiss it with:
+
+   ```
+   $ haven dismiss photos
+   incident open on photos
+     418 files rewritten at once, as random as they were
+     snapshots not judged clean: 1, held until 2027-01-08 unless renewed
+     dismiss with: haven dismiss photos 4kqzn2mt -reason "why"   (0 of 1 approvals)
+   ```
+3. **Dismiss it.** `haven dismiss photos 4kqzn2mt -reason "the editor re-exported the
+   library"`. The asset's `approvals` different operators must each do this, with
+   their own tokens, and each needs the code: it names this incident, the newest
+   snapshot, the newest verdict and the newest plan. A snapshot, a verdict or a plan
+   made since changes it, and approvals already given then stop counting, as they do
+   for a plan. Each approval is a record in the ledger, with who, why and when; the
+   last one adds a record that closes the incident (`haven assets` shows `dismissed`).
+4. **Say whether the change is normal.** By default the baseline learns from the
+   dismissed snapshots: the same change is judged against the count it showed, so it
+   is not an alarm next time. `-teach=false` leaves the baseline alone, which is right
+   for a one-off. Either way the dismissed alarm no longer counts as an incident, and
+   a real attack after it opens a new one. A change that has grown since is judged
+   against what was taught: in the evaluation, a photo library that rewrote 418 files,
+   and again 666 a day later, was suspect the second time, not infected; dismiss that
+   one as well and the larger count is the new normal. What a canary, a ransom note or
+   a report that disagreed with ARK found is never taught.
+
+A dismissal is refused while a recovery of the incident is under way, after its
+cutover, when it is already dismissed, without a reason (at most 500 characters), with
+a wrong or stale code, from a host's token or a reader's, and twice by the same
+person. It lets go of nothing at once: the snapshots stay held until the hold ends, and
+no more renewal happens.
+
+**What it costs.** Isolation holds the snapshot and the 48 before it, 49 in all.
+An isolation hold of 14 days keeps them 14 days past the alarm; a dismissal soon
+after lets that end, where a three-year lock would have held them 1,095 days (arithmetic,
+not a measurement; the snapshots share their chunks, so the storage held is the
+data that differs between them, not 49 copies). A snapshot less than 16 days old is
+locked by the asset's `lock` (30 days) for longer than the hold anyway, so the hold
+only adds time to older ones. While an incident is open the hold is
+renewed, so one nobody looks at stays held. A recovery keeps its snapshots one year as
+evidence (`evidence_lock`).
+
+If a canary caused the alarm, it is still not as planted, and every snapshot would fire
+again. Put it back as it was planted, from a snapshot judged clean before the alarm; a
+canary that is deleted fires as well. Haven does not plant it again (see the
+[roadmap](roadmap.md)).
+
+After a dismissal, if the same thing keeps happening, `exclude` what causes it, or
+raise `sensitivity` to `low`.
 
 ## A restore drill
 

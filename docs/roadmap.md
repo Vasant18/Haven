@@ -5,7 +5,7 @@ something to plan around today.
 
 | Gap | What it means today | Status |
 |---|---|---|
-| **No way to dismiss a false alarm** | An incident closes only when a recovery is cut over. A false alarm's isolated snapshots (49 of them) stay locked for the ledger lock. For now, approve the plan, which for a false alarm restores nearly the present state ([operate.md](operate.md#a-false-alarm)) | planned: dismiss an incident with a recorded reason, and unlock what it isolated |
+| **A canary that caused a dismissed alarm is not planted again** | The agent plants canaries once and never overwrites one that was changed, so after a dismissal an operator puts the canary back by hand, or each snapshot fires again ([operate.md](operate.md#a-false-alarm)) | planned: plant it again when its incident is dismissed |
 | **No transport encryption** | The control plane's API and ARK speak plain HTTP with bearer tokens ([deploy.md](deploy.md#network)) | planned: TLS on the control plane, and on ARK |
 | **No alerting** | Haven shows a verdict; it does not tell anyone. `examples/check.sh` turns the verdict into an exit code for a monitor | planned: a webhook and email on suspect and infected |
 | **No metrics endpoint** | Health is `GET /v1/health` and `haven assets` | planned: Prometheus metrics |

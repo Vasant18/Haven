@@ -21,6 +21,8 @@ change up on its next poll, with no restart. Unknown fields are refused.
     "every": "1h",
     "lock": "720h",
     "keep_last": 336, "keep_daily": 60, "keep_weekly": 52,
+    "isolation_hold": "336h",
+    "evidence_lock": "8760h",
     "ledger_lock": "26280h",
     "margin": { "snapshots": 2, "time": "2h" },
     "canaries": 8,
@@ -40,11 +42,13 @@ change up on its next poll, with no restart. Unknown fields are refused.
 | `every` | `1h` | Time between snapshots. At least `1m` |
 | `lock` | `720h` (30 days) | How long each snapshot is locked in ARK against being forgotten. At least `every`. ARK's locks only grow, so a shorter lock later changes nothing already kept |
 | `keep_last`, `keep_daily`, `keep_weekly` | 336, 60, 52 | What ARK keeps once a snapshot's lock has ended. Set any one and the others are not filled in |
-| `ledger_lock` | `26280h` (3 years) | How long each ledger record is locked. It is evidence, so it is long. At least `lock` |
+| `isolation_hold` | `336h` (14 days) | How long the snapshots of a suspect or infected verdict are held, and the 48 before it. Haven renews the hold while the incident is open: when less than half is left, it extends it to a whole hold again. A dismissed incident is not renewed, so the hold lapses. From `24h` to `8760h`. Choose it longer than the longest time you would leave the control plane down, and than the time people need to look at an alarm |
+| `evidence_lock` | `8760h` (1 year) | How long the snapshots of an incident that was recovered from are kept, from the cutover. At least `isolation_hold` |
+| `ledger_lock` | `26280h` (3 years) | How long each ledger record is locked. It is evidence, so it is long. At least `evidence_lock` |
 | `margin` | 2 snapshots | How far before the onset of an attack the clean point is taken: at least `snapshots` earlier, and at least `time` if set |
 | `canaries` | 8 | Decoy files the agent plants and watches, 1 to 64 |
 | `sensitivity` | `normal` | `low`, `normal` or `high`: how readily the detection rules fire (below) |
-| `approvals` | 1 | How many different operators must approve a recovery plan, 1 to 5 |
+| `approvals` | 1 | How many different operators must approve a recovery plan, or the dismissal of an incident, 1 to 5 |
 | `exclude` | none | Relative globs, slash separated, of paths not snapshotted (caches, build output). A match excludes a directory and everything in it. At most 256 |
 
 Durations are Go durations: `90m`, `720h`. There is no `d` unit.
@@ -131,7 +135,7 @@ The operator's command line. It reads two variables:
 | `HAVEN_OPERATOR_TOKEN` | required | An operator's token, from `operator add` |
 
 Commands are in [interfaces.md](interfaces.md): `assets`, `timeline`, `plan`, `show`,
-`approve`, `refuse`, `recovery`, `report`.
+`approve`, `refuse`, `recovery`, `dismiss`, `report`.
 
 ## `haven-mcp`
 

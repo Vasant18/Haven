@@ -127,6 +127,15 @@ rewritten or deleted, times 5, never below 200, and is only ever worth a look.
 
   And a snapshot near a line is suspect, so it does not teach either: a line rises
   only as fast as clean snapshots below half of it allow.
+- **Dismissed alarms.** Operators who dismiss an incident as a false alarm
+  ([operate.md](operate.md#a-false-alarm)) turn its snapshots, for everything judged
+  after, into clean ones with nothing that fired. By default they teach the baseline
+  what was measured in them, so the same change is not an alarm again; `-teach=false`
+  leaves the baseline alone. What a canary, a ransom note or a report that disagreed
+  with ARK found is never taught, and the burn rule still counts what a day held,
+  dismissed or not. The recorded verdict is not changed. A baseline raised by a dismissal
+  raises the lines for that rule until it ages out of the last 48 snapshots that taught,
+  so dismiss only what you have looked at.
 - **Each asset its own.** A build server that deletes a hundred outputs and writes a
   hundred compressed ones every time learns that; the same on a laptop is an
   attack.

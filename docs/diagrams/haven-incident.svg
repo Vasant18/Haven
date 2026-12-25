@@ -1,11 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1786" height="556" viewBox="14 20 1786 556" font-family="Helvetica Neue, Helvetica, Arial, sans-serif">
-<rect x="14" y="20" width="1786" height="556" fill="#1e1e1e"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1786" height="816" viewBox="14 20 1786 816" font-family="Helvetica Neue, Helvetica, Arial, sans-serif">
+<rect x="14" y="20" width="1786" height="816" fill="#1e1e1e"/>
 <rect x="50" y="70" width="1360" height="200" rx="2" fill="#2f2224" stroke="#e5484d" stroke-width="1.6"/>
 <rect x="50" y="56" width="337.0234375" height="28" fill="#e5484d"/>
 <text x="61" y="75" font-size="14" font-weight="600" fill="#fff1f1">Detection: from the first bad snapshot to a plan</text>
 <rect x="50" y="340" width="1360" height="200" rx="2" fill="#1f2b24" stroke="#35b25c" stroke-width="1.6"/>
 <rect x="50" y="326" width="501.96875" height="28" fill="#3fbf66"/>
 <text x="61" y="345" font-size="14" font-weight="600" fill="#102016">Recovery: nothing is restored until a person approves (read right to left)</text>
+<rect x="50" y="600" width="1360" height="200" rx="2" fill="#2b2620" stroke="#e8761a" stroke-width="1.6"/>
+<rect x="50" y="586" width="588.4609375" height="28" fill="#ff8a1f"/>
+<text x="61" y="605" font-size="14" font-weight="600" fill="#1e1e1e">Or a false alarm: dismissed instead of recovered (never once a recovery is approved)</text>
 <text x="1474" y="93" font-size="14" fill="#a3a3aa">What a plan does with each file</text>
 <rect x="1470" y="105" width="300" height="197" fill="#181818" stroke="#4a4a4e" stroke-width="1.2"/>
 <rect x="1480" y="117" width="280" height="31" rx="5" fill="#1f1f20" stroke="#8c8c92" stroke-width="1.2"/>
@@ -25,7 +28,7 @@
 <rect x="342" y="125" width="236" height="112" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
 <text x="356" y="153.0" font-size="15" font-weight="600" fill="#ececec">Isolate</text>
 <text x="356" y="177.0" font-size="12" fill="#a3a3aa">the snapshot and the 48 before it are</text>
-<text x="356" y="193.0" font-size="12" fill="#a3a3aa">locked for the ledger lock (3 years)</text>
+<text x="356" y="193.0" font-size="12" fill="#a3a3aa">held 14 days, renewed while it is open</text>
 <rect x="608" y="125" width="236" height="112" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
 <text x="622" y="153.0" font-size="15" font-weight="600" fill="#ececec">Find the onset</text>
 <text x="622" y="177.0" font-size="12" fill="#a3a3aa">walk back to where the attack began,</text>
@@ -41,7 +44,7 @@
 <rect x="76" y="395" width="236" height="112" rx="7" fill="#1b2c21" stroke="#35b25c" stroke-width="2"/>
 <text x="90" y="423.0" font-size="15" font-weight="600" fill="#ececec">Next snapshot</text>
 <text x="90" y="447.0" font-size="12" fill="#a3a3aa">judged against the restored tree;</text>
-<text x="90" y="463.0" font-size="12" fill="#a3a3aa">the incident is closed</text>
+<text x="90" y="463.0" font-size="12" fill="#a3a3aa">the incident closes, kept a year</text>
 <rect x="342" y="395" width="236" height="112" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
 <text x="356" y="423.0" font-size="15" font-weight="600" fill="#ececec">Cutover</text>
 <text x="356" y="447.0" font-size="12" fill="#a3a3aa">two renames; the replaced tree is</text>
@@ -58,6 +61,26 @@
 <text x="1154" y="423.0" font-size="15" font-weight="600" fill="#ececec">Operators approve</text>
 <text x="1154" y="447.0" font-size="12" fill="#a3a3aa">with the plan&#x27;s code, as many people</text>
 <text x="1154" y="463.0" font-size="12" fill="#a3a3aa">as the asset asks for (1 to 5)</text>
+<rect x="76" y="655" width="236" height="112" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="90" y="683.0" font-size="15" font-weight="600" fill="#ececec">Operators look</text>
+<text x="90" y="707.0" font-size="12" fill="#a3a3aa">the timeline and report: what fired, on</text>
+<text x="90" y="723.0" font-size="12" fill="#a3a3aa">which files. A canary hit needs a cause</text>
+<rect x="342" y="655" width="236" height="112" rx="7" fill="#2d2418" stroke="#e8761a" stroke-width="2"/>
+<text x="356" y="683.0" font-size="15" font-weight="600" fill="#ececec">haven dismiss</text>
+<text x="356" y="707.0" font-size="12" fill="#a3a3aa">a reason, and a recovery&#x27;s approvals,</text>
+<text x="356" y="723.0" font-size="12" fill="#a3a3aa">from operators&#x27; tokens only</text>
+<rect x="608" y="655" width="236" height="112" rx="7" fill="#1b2c21" stroke="#35b25c" stroke-width="2"/>
+<text x="622" y="683.0" font-size="15" font-weight="600" fill="#ececec">Incident closed</text>
+<text x="622" y="707.0" font-size="12" fill="#a3a3aa">in the ledger: who, why and when;</text>
+<text x="622" y="723.0" font-size="12" fill="#a3a3aa">no renewal, so the hold lapses</text>
+<rect x="874" y="655" width="236" height="112" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="888" y="683.0" font-size="15" font-weight="600" fill="#ececec">Hold lapses</text>
+<text x="888" y="707.0" font-size="12" fill="#a3a3aa">the snapshots can be forgotten when</text>
+<text x="888" y="723.0" font-size="12" fill="#a3a3aa">the hold ends, not before</text>
+<rect x="1140" y="655" width="236" height="112" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="1154" y="683.0" font-size="15" font-weight="600" fill="#ececec">The baseline</text>
+<text x="1154" y="707.0" font-size="12" fill="#a3a3aa">may learn the change as normal;</text>
+<text x="1154" y="723.0" font-size="12" fill="#a3a3aa">a canary or a note is never taught</text>
 <rect x="1470" y="340" width="300" height="83" rx="7" fill="#331f21" stroke="#e5484d" stroke-width="2"/>
 <text x="1484" y="368.0" font-size="15" font-weight="600" fill="#ececec">Haven does not clean the host</text>
 <text x="1484" y="392.0" font-size="12" fill="#a3a3aa">Rebuild a host that may still be the attacker&#x27;s, then</text>
@@ -80,6 +103,14 @@
 <path d="M312.0,451.0 L321.0,446.9 L321.0,455.1 Z" fill="#9a9aa0"/>
 <path d="M1258.0,237 L1258.0,395" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
 <path d="M1258.0,395.0 L1254.0,386.0 L1262.0,386.0 Z" fill="#9a9aa0"/>
+<path d="M312,711.0 L342,711.0" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M342.0,711.0 L333.0,715.0 L333.0,707.0 Z" fill="#9a9aa0"/>
+<path d="M578,711.0 L608,711.0" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M608.0,711.0 L599.0,715.0 L599.0,707.0 Z" fill="#9a9aa0"/>
+<path d="M844,711.0 L874,711.0" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M874.0,711.0 L865.0,715.0 L865.0,707.0 Z" fill="#9a9aa0"/>
+<path d="M1110,711.0 L1140,711.0" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M1140.0,711.0 L1131.0,715.0 L1131.0,707.0 Z" fill="#9a9aa0"/>
 <rect x="1204.951171875" y="306.0" width="106.09765625" height="20" fill="#1e1e1e"/>
 <text x="1258.0" y="320.5" font-size="12" text-anchor="middle" fill="#dcdcdf">plan, and its code</text>
 </svg>

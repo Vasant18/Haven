@@ -25,7 +25,9 @@ A plan can be decided on only while:
 
 - it is the asset's latest plan, and no snapshot has been recorded since it was
   made: what it would restore over is what it was made from;
-- its incident is open, and no recovery is under way;
+- its incident is open, and no recovery is under way (an incident can also be
+  [dismissed](operate.md#a-false-alarm) as a false alarm, which is refused while a
+  recovery is under way and after its cutover);
 - nobody has refused it. One refusal ends a plan; another must be made.
 
 The asset's policy says how many people must approve (`approvals`, one by
@@ -83,7 +85,9 @@ once more, does nothing. So the control plane can hand it out again after a cras
 on either side.
 
 Once the agent says it is done, the recovery is recorded `cut-over`, the
-incident is closed, and a snapshot is due at once. That snapshot is judged
+incident is closed as `recovered`, the snapshots it held are given the asset's
+evidence lock (a year by default, [isolation.md](isolation.md)), and a snapshot is
+due at once. That snapshot is judged
 against the tree the recovery restored, not the attacked snapshot before it, and
 from then on the asset is snapshotted and judged as before. A plan for the
 incident recovered from is refused.
@@ -105,8 +109,9 @@ incident recovered from is refused.
 
 - In the control plane, with an ARK cluster and a real agent: a plan approved
   with the right code by an operator, then written, read back, judged clean and cut
-  over. Notes the attack encrypted are as they were, minutes written during the
-  attack are kept, the old tree is beside the target with the ciphertext in it,
+  over. At the cutover the incident closes as `recovered`, and the snapshots it
+  held get the evidence lock, once. Notes the attack encrypted are as they were,
+  minutes written during the attack are kept, the old tree is beside the target with the ciphertext in it,
   the incident is closed, and the next snapshot is judged clean against the
   restored tree. Also checked: a host's token, a wrong code, a stale plan, one
   person approving twice, too few approvals and a refusal are each refused; a
