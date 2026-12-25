@@ -1,0 +1,20 @@
+[Unit]
+Description=Haven control plane
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=haven
+EnvironmentFile=/etc/haven/haven-server.env
+ExecStart=/usr/local/bin/haven-server run -dir /var/lib/haven -listen 127.0.0.1:17800
+Restart=on-failure
+RestartSec=5
+StateDirectory=haven
+StateDirectoryMode=0700
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/haven
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

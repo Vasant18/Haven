@@ -1,0 +1,229 @@
+# Haven on one machine, to try it: a three-node ARK cluster, the Haven control
+# plane, and an agent watching a sample directory. A real deployment puts ARK's
+# nodes on separate machines and the agent on the file server: see docs/deploy.md.
+#
+#   docker compose up -d --build
+#   docker compose run --rm haven assets
+#   docker compose run --rm work              # pretend office work, in the data volume
+#   docker compose run --rm attack            # pretend ransomware, in the data volume
+#
+# The demo tokens below are public: never use them for anything real.
+
+x-haven: &haven
+  build:
+    context: .
+    args:
+      VERSION: ${VERSION:-dev}
+  image: haven:demo
+  environment: &env
+    ARK_TOKEN: ${ARK_TOKEN:-demo-ark-token-change-me-0123456789}
+    ARK_PUT_TOKENS: ${ARK_PUT_TOKEN:-demo-ark-put-token-change-me-0123}
+    ARK_PUT_TOKEN: ${ARK_PUT_TOKEN:-demo-ark-put-token-change-me-0123}
+    ARK_META: http://node1:7600,http://node2:7600,http://node3:7600
+    PEERS: 1=http://node1:7600,2=http://node2:7600,3=http://node3:7600
+
+x-node: &node
+  <<: *haven
+  restart: unless-stopped
+  entrypoint: ["sh", "-ec"]
+  depends_on:
+    init:
+      condition: service_completed_successfully
+  healthcheck:
+    test: ["CMD-SHELL", "wget -q -O /dev/null --header \"Authorization: Bearer $$ARK_TOKEN\" http://127.0.0.1:7600/v1/status"]
+    interval: 5s
+    timeout: 3s
+    retries: 12
+
+services:
+  # Makes each ARK node's two keys once: one for Raft, one to sign its heartbeats.
+  init:
+    <<: *haven
+    user: root
+    entrypoint: ["sh", "-ec"]
+    command:
+      - |
+        cd /keys
+        [ -f env ] && exit 0
+        raft=""
+        : > env.tmp
+        for i in 1 2 3; do
+          pub=$$(arknode -gen-raft-key raft$$i.key)
+          raft="$$raft$${raft:+,}$$i=$$pub"
+          echo "NODE_PUB$$i=$$(arknode -gen-raft-key node$$i.key)" >> env.tmp
+        done
+        echo "RAFT_KEYS=$$raft" >> env.tmp
+        mv env.tmp env
+        chown -R 10001 /keys
+    volumes:
+      - keys:/keys
+
+  node1:
+    <<: *node
+    command:
+      - |
+        . /keys/env
+        exec arknode -dir /var/lib/ark/chunks -listen 0.0.0.0:7600 -id n1 -meta "$$ARK_META" \
+          -raft-id 1 -raft-key /keys/raft1.key -raft-dir /var/lib/ark/raft -raft-peers "$$PEERS" -raft-keys "$$RAFT_KEYS" \
+          -node-key /keys/node1.key -suspect-after 3s -dead-after 10s
+    volumes: [keys:/keys:ro, node1:/var/lib/ark]
+    ports: ["127.0.0.1:18061:7600"]
+
+  node2:
+    <<: *node
+    command:
+      - |
+        . /keys/env
+        exec arknode -dir /var/lib/ark/chunks -listen 0.0.0.0:7600 -id n2 -meta "$$ARK_META" \
+          -raft-id 2 -raft-key /keys/raft2.key -raft-dir /var/lib/ark/raft -raft-peers "$$PEERS" -raft-keys "$$RAFT_KEYS" \
+          -node-key /keys/node2.key -suspect-after 3s -dead-after 10s
+    volumes: [keys:/keys:ro, node2:/var/lib/ark]
+    ports: ["127.0.0.1:18062:7600"]
+
+  node3:
+    <<: *node
+    command:
+      - |
+        . /keys/env
+        exec arknode -dir /var/lib/ark/chunks -listen 0.0.0.0:7600 -id n3 -meta "$$ARK_META" \
+          -raft-id 3 -raft-key /keys/raft3.key -raft-dir /var/lib/ark/raft -raft-peers "$$PEERS" -raft-keys "$$RAFT_KEYS" \
+          -node-key /keys/node3.key -suspect-after 3s -dead-after 10s
+    volumes: [keys:/keys:ro, node3:/var/lib/ark]
+    ports: ["127.0.0.1:18063:7600"]
+
+  # Adds the three nodes to the ARK cluster, each with its heartbeat key.
+  join:
+    <<: *haven
+    restart: "no"
+    entrypoint: ["sh", "-ec"]
+    command:
+      - |
+        . /keys/env
+        for i in 1 2 3; do
+          eval "pub=\$$NODE_PUB$$i"
+          until ark member add "n$$i" "http://node$$i:7600" "$$pub" >/dev/null 2>&1; do sleep 1; done
+          echo "added n$$i"
+        done
+    depends_on:
+      node1: {condition: service_healthy}
+      node2: {condition: service_healthy}
+      node3: {condition: service_healthy}
+    volumes: [keys:/keys:ro]
+
+  # Sets Haven up once: its keys, one host, one operator, one reader, and the
+  # asset to protect. The tokens it prints are kept for the other services.
+  setup:
+    <<: *haven
+    user: root
+    restart: "no"
+    entrypoint: ["sh", "-ec"]
+    command:
+      - |
+        [ -f /tokens/env ] && exit 0
+        haven-server init -dir /var/lib/haven >/dev/null
+        agent=$$(haven-server host add -dir /var/lib/haven fileserver)
+        operator=$$(haven-server operator add -dir /var/lib/haven alice)
+        reader=$$(haven-server reader add -dir /var/lib/haven investigator)
+        haven-server asset put -dir /var/lib/haven /asset.json >/dev/null
+        printf 'HAVEN_AGENT_TOKEN=%s\nHAVEN_OPERATOR_TOKEN=%s\nHAVEN_READ_TOKEN=%s\n' "$$agent" "$$operator" "$$reader" > /tokens/env.tmp
+        mv /tokens/env.tmp /tokens/env
+        chown -R 10001 /var/lib/haven
+    volumes:
+      - cp:/var/lib/haven
+      - tokens:/tokens
+      - ./examples/asset.json:/asset.json:ro
+
+  # Puts the sample files where the agent will watch them.
+  seed:
+    <<: *haven
+    user: root
+    restart: "no"
+    entrypoint: ["sh", "-ec"]
+    command:
+      - |
+        [ -d /data/docs ] || cp -R /sample /data/docs
+        chown -R 10001 /data
+    volumes:
+      - data:/data
+      - ./examples/sample:/sample:ro
+
+  haven-server:
+    <<: *haven
+    restart: unless-stopped
+    command: ["run", "-dir", "/var/lib/haven", "-listen", "0.0.0.0:17800", "-poll", "2s"]
+    depends_on:
+      join: {condition: service_completed_successfully}
+      setup: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:17800/v1/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    volumes:
+      - cp:/var/lib/haven
+    ports: ["127.0.0.1:18060:17800"]
+
+  # The agent is on the file server. It holds one token, its own, and nothing of ARK's.
+  haven-agent:
+    <<: *haven
+    restart: unless-stopped
+    environment: {}
+    entrypoint: ["sh", "-c", "set -a; . /tokens/env; set +a; export HAVEN_TOKEN=$$HAVEN_AGENT_TOKEN; unset HAVEN_OPERATOR_TOKEN HAVEN_READ_TOKEN HAVEN_AGENT_TOKEN; exec haven-agent -server http://haven-server:17800 -host fileserver -state /var/lib/haven-agent \"$$@\"", "haven-agent"]
+    depends_on:
+      haven-server: {condition: service_healthy}
+      seed: {condition: service_completed_successfully}
+    volumes:
+      - tokens:/tokens:ro
+      - data:/data
+      - agent:/var/lib/haven-agent
+
+  # A person's command line:  docker compose run --rm haven assets
+  haven:
+    <<: *haven
+    profiles: ["tools"]
+    environment: {}
+    entrypoint: ["sh", "-c", "set -a; . /tokens/env; set +a; export HAVEN_SERVER=http://haven-server:17800; exec haven \"$$@\"", "haven"]
+    depends_on:
+      haven-server: {condition: service_healthy}
+    volumes:
+      - tokens:/tokens:ro
+
+  # Pretend office work in the data volume:  docker compose run --rm work
+  work:
+    <<: *haven
+    profiles: ["tools"]
+    user: "10001"
+    environment: {}
+    entrypoint: ["sh", "/work.sh", "/data/docs"]
+    volumes:
+      - data:/data
+      - ./examples/work.sh:/work.sh:ro
+
+  # Pretend ransomware in the data volume:  docker compose run --rm attack
+  attack:
+    <<: *haven
+    profiles: ["tools"]
+    user: "10001"
+    environment: {}
+    entrypoint: ["sh", "/attack.sh", "/data/docs"]
+    volumes:
+      - data:/data
+      - ./examples/attack.sh:/attack.sh:ro
+
+  # ARK's command line:  docker compose run --rm ark members
+  ark:
+    <<: *haven
+    profiles: ["tools"]
+    entrypoint: ["ark"]
+    depends_on:
+      join: {condition: service_completed_successfully}
+
+volumes:
+  keys:
+  node1:
+  node2:
+  node3:
+  cp:
+  tokens:
+  data:
+  agent:

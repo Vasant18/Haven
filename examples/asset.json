@@ -1,0 +1,9 @@
+{
+  "name": "docs",
+  "host": "fileserver",
+  "path": "/data/docs",
+  "policy": {
+    "every": "1m",
+    "canaries": 4
+  }
+}

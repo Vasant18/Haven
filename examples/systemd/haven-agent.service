@@ -1,0 +1,19 @@
+[Unit]
+Description=Haven agent
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# Run as the user that may read the protected directory and, for a recovery,
+# write beside it. A dedicated user with access to that tree is the usual choice.
+User=haven-agent
+EnvironmentFile=/etc/haven/haven-agent.env
+ExecStart=/usr/local/bin/haven-agent -server http://haven.example.com:17800 -host fileserver -state /var/lib/haven-agent
+Restart=on-failure
+RestartSec=5
+StateDirectory=haven-agent
+StateDirectoryMode=0700
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target
