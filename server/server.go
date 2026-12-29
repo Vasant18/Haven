@@ -22,7 +22,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
 	"maps"
 	"net/http"
 	"os"
@@ -38,6 +37,7 @@ import (
 	"github.com/Vasant18/ark/meta"
 	"github.com/Vasant18/haven/agentapi"
 	"github.com/Vasant18/haven/analyze"
+	"github.com/Vasant18/haven/api"
 	"github.com/Vasant18/haven/asset"
 	"github.com/Vasant18/haven/canary"
 	"github.com/Vasant18/haven/cluster"
@@ -136,7 +136,7 @@ func Open(ctx context.Context, cfg Config) (*Server, error) {
 		cfg.IsolateBefore = 48
 	}
 	if cfg.Logf == nil {
-		cfg.Logf = log.Printf
+		cfg.Logf = api.Logf
 	}
 	secret, err := os.ReadFile(filepath.Join(cfg.Dir, canaryFile))
 	if err != nil {
@@ -818,7 +818,8 @@ func (s *Server) recordCanaries(ctx context.Context, t *tracked, id chunk.Hash, 
 	return nil
 }
 
-// clean keeps the first n bytes of what an agent said, without control characters.
+// clean keeps the first n bytes of what an agent said, without control characters
+// or anything else that hides or reorders text.
 func clean(s string, n int) string {
 	s = strings.Map(func(r rune) rune {
 		if r < ' ' || r == 0x7f {
@@ -829,7 +830,7 @@ func clean(s string, n int) string {
 	if len(s) > n {
 		s = s[:n]
 	}
-	return strings.ToValidUTF8(s, "?")
+	return api.Printable(s)
 }
 
 func writeJSON(w http.ResponseWriter, v any) {

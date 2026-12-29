@@ -16,6 +16,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/Vasant18/haven/api"
 	"github.com/Vasant18/haven/internal/buildinfo"
 	"github.com/Vasant18/haven/investigator"
 )
@@ -37,6 +38,6 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if err := investigator.Serve(ctx, os.Stdin, os.Stdout, investigator.API{Server: *srv, Token: token}); err != nil {
-		log.Fatal(err)
+		log.Fatal(api.Printable(err.Error()))
 	}
 }

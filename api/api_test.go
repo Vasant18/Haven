@@ -1,6 +1,9 @@
 package api
 
 import (
+	"bytes"
+	"log"
+	"os"
 	"testing"
 	"unicode"
 	"unicode/utf8"
@@ -41,4 +44,37 @@ func FuzzPrintable(f *testing.F) {
 			}
 		}
 	})
+}
+
+// Characters that draw nothing, or that a reader cannot tell from nothing,
+// must not survive: they let a file name or a reason hide part of itself.
+func TestPrintableReplacesEveryHiddenCharacter(t *testing.T) {
+	for name, r := range map[string]rune{
+		"braille blank": 0x2800, "null notehead": 0x1d159, "zero width space": 0x200b,
+		"zero width joiner": 0x200d, "left-to-right mark": 0x200e, "right-to-left mark": 0x200f,
+		"embedding": 0x202a, "override": 0x202e, "isolate": 0x2066, "pop isolate": 0x2069,
+		"line separator": 0x2028, "paragraph separator": 0x2029, "next line": 0x85,
+		"byte order mark": 0xfeff, "hangul filler": 0x3164, "variation selector": 0xfe0f,
+		"tag": 0xe0041, "private use": 0xe000, "unassigned": 0x378, "carriage return": '\r',
+		"escape": 0x1b, "nul": 0, "delete": 0x7f,
+	} {
+		in := "a" + string(r) + "b"
+		if got := Printable(in); got != "a?b" {
+			t.Errorf("%s (U+%04X): %q, want %q", name, r, got, "a?b")
+		}
+	}
+	if got := Printable("\x1b[31mred\x00"); got != "?[31mred?" {
+		t.Errorf("escape sequence: %q", got)
+	}
+}
+
+func TestLogfPrintsOneSafeLine(t *testing.T) {
+	var buf bytes.Buffer
+	log.SetOutput(&buf)
+	log.SetFlags(0)
+	defer log.SetOutput(os.Stderr)
+	Logf("asset %s: the agent said %s", "a", "x\r\x1b[2Ky\u202ez\u2800")
+	if got, want := buf.String(), "asset a: the agent said x??[2Ky?z?\n"; got != want {
+		t.Errorf("%q, want %q", got, want)
+	}
 }

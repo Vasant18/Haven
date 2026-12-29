@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
 	"net/http"
 	"net/url"
 	"os/exec"
@@ -19,6 +18,7 @@ import (
 	"github.com/Vasant18/ark/chunk"
 	"github.com/Vasant18/ark/client"
 	"github.com/Vasant18/haven/agentapi"
+	"github.com/Vasant18/haven/api"
 	"github.com/Vasant18/haven/restore"
 	"github.com/Vasant18/haven/snapshot"
 )
@@ -55,7 +55,7 @@ func Run(ctx context.Context, c Config) error {
 		c.Wait = 25 * time.Second
 	}
 	if c.Logf == nil {
-		c.Logf = log.Printf
+		c.Logf = api.Logf
 	}
 	backoff := time.Second
 	for ctx.Err() == nil {

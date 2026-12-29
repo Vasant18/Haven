@@ -32,6 +32,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Vasant18/haven/api"
 	"github.com/Vasant18/haven/asset"
 	"github.com/Vasant18/haven/cluster"
 	"github.com/Vasant18/haven/internal/buildinfo"
@@ -126,7 +127,7 @@ func main() {
 		os.Exit(2)
 	}
 	if err != nil {
-		log.Fatal(err)
+		log.Fatal(api.Printable(err.Error()))
 	}
 }
 
@@ -162,13 +163,17 @@ func putAsset(dir, file string) error {
 	return nil
 }
 
+func assetLine(a asset.Asset) string {
+	return api.Printable(fmt.Sprintf("%-24s %-16s every %-8v %s", a.Name, a.Host, a.Policy.Every, a.Path))
+}
+
 func listAssets(dir string) error {
 	reg, err := registry(dir)
 	if err != nil {
 		return err
 	}
 	for _, a := range reg.List() {
-		fmt.Printf("%-24s %-16s every %-8v %s\n", a.Name, a.Host, a.Policy.Every, a.Path)
+		fmt.Println(assetLine(a))
 	}
 	return nil
 }
@@ -215,6 +220,20 @@ func run(dir, listen string, poll time.Duration) error {
 	return nil
 }
 
+// ledgerLine is one record as a line of terminal text: what the record holds
+// came from agents and may hold anything.
+func ledgerLine(r ledger.Record) string {
+	var ev []string
+	for _, e := range r.Evidence {
+		ev = append(ev, fmt.Sprintf("%s (%d bytes)", e.Name, e.Size))
+	}
+	extra := ""
+	if len(ev) > 0 {
+		extra = "  + " + strings.Join(ev, ", ")
+	}
+	return api.Printable(fmt.Sprintf("%5d  %s  %-9s %s%s", r.Seq, r.At.Format(time.RFC3339), r.Kind, r.Body, extra))
+}
+
 // showLedger prints an asset's ledger as ARK has it, one record a line. It changes
 // nothing.
 func showLedger(dir, name string, verify bool) error {
@@ -239,15 +258,7 @@ func showLedger(dir, name string, verify bool) error {
 		return err
 	}
 	for _, r := range l.Records() {
-		var ev []string
-		for _, e := range r.Evidence {
-			ev = append(ev, fmt.Sprintf("%s (%d bytes)", e.Name, e.Size))
-		}
-		extra := ""
-		if len(ev) > 0 {
-			extra = "  + " + strings.Join(ev, ", ")
-		}
-		fmt.Printf("%5d  %s  %-9s %s%s\n", r.Seq, r.At.Format(time.RFC3339), r.Kind, r.Body, extra)
+		fmt.Println(ledgerLine(r))
 	}
 	fmt.Printf("head %s, %d records\n", l.Head(), l.Len())
 	if verify {

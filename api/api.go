@@ -9,6 +9,8 @@
 package api
 
 import (
+	"fmt"
+	"log"
 	"strings"
 	"time"
 	"unicode"
@@ -138,15 +140,27 @@ type Error struct {
 
 // Printable is s with anything a terminal would act on, or that would hide or
 // reorder what is shown, replaced: control characters and C1 codes, format
-// characters (bidirectional overrides, zero-width ones) and line and paragraph
-// separators. A file name can hold any of them.
+// characters (bidirectional overrides, zero-width ones), line and paragraph
+// separators, private-use and unassigned code points, variation selectors and
+// fillers, and the printable characters that draw nothing. A file name can hold
+// any of them.
 func Printable(s string) string {
 	return strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) || unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp) || r == unicode.ReplacementChar {
+		if hidden(r) {
 			return '?'
 		}
 		return r
 	}, strings.ToValidUTF8(s, "?"))
+}
+
+// Logf logs one line through the standard logger with Printable applied: the
+// values in a log line, such as a path an agent reported, are not ours.
+func Logf(format string, args ...any) { log.Print(Printable(fmt.Sprintf(format, args...))) }
+
+func hidden(r rune) bool {
+	// 0x2800 and 0x1d159 are printable but draw nothing: braille blank, null notehead
+	return !unicode.IsPrint(r) || r == 0x2800 || r == 0x1d159 || r == unicode.ReplacementChar ||
+		unicode.In(r, unicode.Variation_Selector, unicode.Other_Default_Ignorable_Code_Point)
 }
 
 // What an investigator reads, with a reader's token or an operator's.

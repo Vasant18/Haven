@@ -859,3 +859,10 @@ func TestAnIncidentIsOpenedAndARecoveryPlanned(t *testing.T) {
 		t.Errorf("%+v", rec)
 	}
 }
+
+func TestCleanLeavesNothingHidden(t *testing.T) {
+	in := "a\r\x1b[2Kb\u202ec\u2800d\u200be\u0085f\u1d159g"
+	if got := clean(in, 500); strings.ContainsAny(got, "\r\x1b\u202e\u2800\u200b\u0085") {
+		t.Errorf("%q still holds a hidden character", got)
+	}
+}
