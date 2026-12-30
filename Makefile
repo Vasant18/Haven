@@ -14,6 +14,9 @@ LDFLAGS  = -s -w -X $(PKG).Version=$(VERSION) -X $(PKG).Commit=$(COMMIT) -X $(PK
 CMDS     = ./cmd/haven ./cmd/haven-server ./cmd/haven-agent ./cmd/haven-mcp ./cmd/haven-sim
 PLATFORMS = linux/amd64 linux/arm64 darwin/amd64 darwin/arm64
 
+# Archives name root as the owner, not the account that built them.
+TAR_OWNER := $(shell tar --version 2>/dev/null | grep -q GNU && echo --owner=root:0 --group=root:0 || echo --uid 0 --gid 0 --uname root --gname root --no-xattrs --no-mac-metadata)
+
 .PHONY: build vet test dist docker demo demo-check clean
 
 build:
@@ -32,7 +35,7 @@ dist:
 	  mkdir -p dist/$$name; \
 	  CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -trimpath -ldflags "$(LDFLAGS)" -o dist/$$name/ $(CMDS) || exit 1; \
 	  cp LICENSE README.md dist/$$name/; cp -r examples dist/$$name/; \
-	  tar -C dist -czf dist/$$name.tar.gz $$name; rm -rf dist/$$name; \
+	  COPYFILE_DISABLE=1 tar $(TAR_OWNER) -C dist -czf dist/$$name.tar.gz $$name; rm -rf dist/$$name; \
 	done
 	cd dist && shasum -a 256 *.tar.gz > SHA256SUMS
 	@ls -l dist
